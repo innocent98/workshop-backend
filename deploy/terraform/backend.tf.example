@@ -1,0 +1,17 @@
+# Optional remote state. Local state (the default) is fine for one operator; keep
+# terraform.tfstate backed up (password manager / private storage), it is not in git.
+#
+# To use S3 instead: create a private, versioned bucket once (by hand), copy this file
+# to backend.tf (gitignored), fill in the placeholders, then `terraform init -migrate-state`.
+# `use_lockfile` (S3-native locking) needs Terraform 1.10+; on older versions use a
+# DynamoDB table with `dynamodb_table` instead.
+terraform {
+  backend "s3" {
+    bucket       = "<your-terraform-state-bucket>"
+    key          = "workchop/ec2/terraform.tfstate"
+    region       = "eu-west-1"
+    profile      = "<your-sso-profile>"
+    encrypt      = true
+    use_lockfile = true
+  }
+}

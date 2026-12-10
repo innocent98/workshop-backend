@@ -19,6 +19,9 @@
 set -uo pipefail
 # Dumps contain user data: owner-only files and directories.
 umask 077
+# cron's PATH is only /usr/bin:/bin. On the EC2 hosts the AWS CLI (CLOUD_PROVIDER=s3) is a
+# snap in /snap/bin (deploy/terraform), and manual installs land in /usr/local/bin.
+export PATH="${PATH:-/usr/bin:/bin}:/usr/local/bin:/snap/bin"
 
 # ---- Configuration ----
 # Derived from this script's own location (<deploy dir>/scripts/), so it follows DEPLOY_PATH.

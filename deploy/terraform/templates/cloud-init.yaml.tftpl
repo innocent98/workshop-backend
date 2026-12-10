@@ -1,0 +1,106 @@
+#cloud-config
+# Rendered by deploy/terraform/main.tf (templatefile) for the ${stack_env} host.
+# NO SECRETS here: user_data is readable through the instance metadata service.
+# The embedded files (gz+b64) are deploy/terraform/templates/bootstrap.sh and the
+# nginx files in deploy/nginx/, verbatim. Logs: /var/log/cloud-init-output.log.
+
+hostname: ${hostname}
+manage_etc_hosts: localhost
+timezone: Etc/UTC
+
+ssh_pwauth: false
+disable_root: true
+
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - cron
+  - nginx
+  - certbot
+  - python3-certbot-nginx
+  - fail2ban
+  - python3-systemd
+  - unattended-upgrades
+
+users:
+  # `ubuntu`: the admin user, with sudo, reached with the EC2 key pair (your own key).
+  - default
+  # `deploy`: the user GitHub Actions logs in as. No sudo (the pipeline never uses it);
+  # bootstrap adds it to the docker group once Docker is installed.
+  - name: ${deploy_user}
+    gecos: Workchop CD deploy user (GitHub Actions)
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${deploy_public_key}
+
+write_files:
+  - path: /etc/workchop/host.env
+    permissions: "0644"
+    content: |
+      ${indent(6, host_env)}
+  - path: /usr/local/sbin/workchop-bootstrap
+    permissions: "0755"
+    encoding: gz+b64
+    content: ${bootstrap_gz}
+  - path: /etc/ssh/sshd_config.d/10-workchop.conf
+    permissions: "0644"
+    content: |
+      # Read before the distro defaults (first value wins in sshd_config).
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+      PubkeyAuthentication yes
+      AllowUsers ${deploy_user} ubuntu
+      MaxAuthTries 4
+      X11Forwarding no
+  - path: /etc/systemd/journald.conf.d/50-workchop.conf
+    permissions: "0644"
+    content: |
+      [Journal]
+      SystemMaxUse=500M
+      MaxRetentionSec=1month
+  - path: /etc/apt/apt.conf.d/52workchop-unattended-upgrades
+    permissions: "0644"
+    content: |
+      // Security updates install nightly. No automatic reboot: reboot in a quiet hour
+      // when /var/run/reboot-required exists. Docker's repo is not an allowed origin,
+      // so the engine never upgrades (and restarts every container) unattended.
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+      Unattended-Upgrade::Automatic-Reboot "false";
+  # Deferred: written after the packages are installed, just before runcmd.
+  - path: /etc/fail2ban/jail.d/workchop.local
+    permissions: "0644"
+    defer: true
+    content: |
+      [sshd]
+      enabled  = true
+      backend  = systemd
+      maxretry = 5
+      findtime = 10m
+      bantime  = 1h
+  - path: /etc/nginx/snippets/workchop-proxy.conf
+    permissions: "0644"
+    defer: true
+    encoding: gz+b64
+    content: ${nginx_proxy_gz}
+  - path: /etc/nginx/conf.d/websocket-upgrade.conf
+    permissions: "0644"
+    defer: true
+    encoding: gz+b64
+    content: ${nginx_websocket_gz}
+  - path: /etc/nginx/sites-available/${nginx_site_name}
+    permissions: "0644"
+    defer: true
+    encoding: gz+b64
+    content: ${nginx_site_gz}
+
+runcmd:
+  - [bash, /usr/local/sbin/workchop-bootstrap]
+
+final_message: "workchop ${stack_env} host ready after $UPTIME s (see /var/log/cloud-init-output.log)"

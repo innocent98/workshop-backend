@@ -1,0 +1,30 @@
+# Copy to terraform.tfvars (gitignored) and fill in. Every value here is a placeholder.
+
+# Which AWS account is the owner's choice. Use a named SSO profile for THAT account only.
+aws_profile = "<your-sso-profile-for-the-workchop-account>"
+aws_region  = "eu-west-1" # af-south-1 (Cape Town) needs account opt-in and costs more
+
+# Sizes (defaults shown). amd64 only until the CD pipeline builds a multi-arch image.
+# production_instance_type  = "t3.medium" # 2 vCPU / 4 GB
+# staging_instance_type     = "t3.small"  # 2 vCPU / 2 GB + 2 GB swap
+# production_root_volume_gb = 40
+# staging_root_volume_gb    = 20
+
+# SSH. Port 22 stays open to the internet by default because GitHub-hosted runners
+# deploy from changing IPs; narrowing this breaks CD. See docs/deployment/AWS_EC2.md.
+# admin_ssh_cidrs = ["0.0.0.0/0"]
+
+# YOUR key for the `ubuntu` admin user (sudo). Public key line only.
+admin_public_key = "ssh-ed25519 AAAA...placeholder... you@your-mac"
+
+# One deploy key per environment (public halves). Private halves go to GitHub only.
+deploy_public_keys = {
+  production = "ssh-ed25519 AAAA...placeholder-prod... gha-workchop-prod"
+  staging    = "ssh-ed25519 AAAA...placeholder-staging... gha-workchop-staging"
+}
+
+# Offsite pg_dump bucket in the same AWS account (off by default).
+# enable_offsite_backup_bucket = true
+# backup_retention_days        = 90
+
+# tags = { Owner = "<you>" }

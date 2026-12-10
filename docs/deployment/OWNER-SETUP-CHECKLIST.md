@@ -27,63 +27,54 @@ from memory of those dashboards and can drift; the exact URLs/values come from t
   - Heads-up: `.env.staging.enc` / `.env.production.enc` get committed (step 7). They are AES-256 with a random 256-bit key, so a public repo is acceptable, but then **the `ENV_ENCRYPTION_KEY` is the only thing protecting every secret**. Keep it in your password manager and the GitHub Environment secrets only. Prefer to go private before committing the real `.enc` files.
 - [ ] **[S+P] Merge this PR** (the lead merges after your "merge #N"). Expect **one red "CD (production)" run on that merge**: pushing to `main` triggers it, it finds no verified image for the commit and stops *before* touching any environment or secret. This is expected exactly once; after `develop` exists, `main` only moves by fast-forward from a verified `develop`.
 
-## 1. VPS **[S]**
+## 1. Hosts **[S]**
 
-**Default path: TWO hosts**: a production VPS and a small separate staging VPS, each with its own `deploy` user and its own SSH key (step 3). Why: the `deploy` user must be in the `docker` group, which is root-equivalent on that machine. Staging deploys from `develop`, a branch with looser controls than `main`. If staging and production share one host, anyone who can push to `develop` (or edit `cd-staging.yml`) gets the staging SSH key and can read production's plaintext `.env` (Paystack live secret, database password, JWT key) or open a shell in the production database. Two hosts remove that path; the per-environment encryption keys only matter once they do. Wherever a command below says `<VPS IP>`, use the host of the environment you are working on (`<STAGING IP>` or `<PROD IP>`).
+**Default path: TWO hosts**: a production host and a small separate staging host, each with its own `deploy` user and its own SSH key (step 3). Why: the `deploy` user must be in the `docker` group, which is root-equivalent on that machine. Staging deploys from `develop`, a branch with looser controls than `main`. If staging and production share one host, anyone who can push to `develop` (or edit `cd-staging.yml`) gets the staging SSH key and can read production's plaintext `.env` (Paystack live secret, database password, JWT key) or open a shell in the production database. Two hosts remove that path; the per-environment encryption keys only matter once they do. Wherever a command below says `<VPS IP>`, use the host of the environment you are working on (`<STAGING IP>` or `<PROD IP>`).
 
-> **Single-VPS option (accepted risk: read this).** If you share one host for now, you are accepting that *anyone who can change what runs on `develop` can take over production*. Only do it with all of: (1) `develop` protected exactly like `main` plus review (the stricter command in step 4), no collaborators with write access, `enforce_admins: true`; (2) the `production` Environment keeps a **required reviewer** (step 5) and your own 2FA on GitHub; (3) separate OS users per environment **as hygiene, not isolation**: on one Docker daemon a `docker`-group user is root, so this does not stop the attack above. Commands: `adduser --disabled-password --gecos "" deploy-staging && adduser --disabled-password --gecos "" deploy-prod`, give each its own `~/.ssh/authorized_keys` with its own key, `chown -R deploy-staging /opt/workchop-staging`, `chown -R deploy-prod /opt/workchop`, add both to the `docker` group, and set `VPS_USERNAME` to `deploy-staging` / `deploy-prod` per Environment. For real isolation on one host you would need rootless Docker per user (`dockerd-rootless-setuptool.sh install` as each user; untested with this stack). Plan to move staging to its own small VPS before real users arrive.
+> **Single-VPS option (accepted risk: read this).** If you share one host for now, you are accepting that *anyone who can change what runs on `develop` can take over production*. Only do it with all of: (1) `develop` protected exactly like `main` plus review (the stricter command in step 4), no collaborators with write access, `enforce_admins: true`; (2) the `production` Environment keeps a **required reviewer** (step 5) and your own 2FA on GitHub; (3) separate OS users per environment **as hygiene, not isolation**: on one Docker daemon a `docker`-group user is root, so this does not stop the attack above. Commands: `adduser --disabled-password --gecos "" deploy-staging && adduser --disabled-password --gecos "" deploy-prod`, give each its own `~/.ssh/authorized_keys` with its own key, `chown -R deploy-staging /opt/workchop-staging`, `chown -R deploy-prod /opt/workchop`, add both to the `docker` group, and set `VPS_USERNAME` to `deploy-staging` / `deploy-prod` per Environment. For real isolation on one host you would need rootless Docker per user (`dockerd-rootless-setuptool.sh install` as each user; untested with this stack). Plan to move staging to its own small VPS before real users arrive. (The Terraform in `deploy/terraform/` always builds two hosts.)
 
-- [ ] Create the VPS: any provider (Hetzner, DigitalOcean, Contabo, Vultr…), **Ubuntu 24.04 LTS** (22.04 also fine), IPv4.
-  - Size: **production 2 vCPU / 4 GB RAM / 40 GB disk** minimum (container memory limits add up to about 3.1 GB). **Staging: 2 vCPU / 2-4 GB** is enough for smoke tests. (Single-VPS option: **8 GB** for both.) Pick a region near Nigeria/West Africa if offered (Frankfurt/London are fine).
-  - Send back: **the production IP and the staging IP** and the provider name.
-- [ ] Repeat the host steps below on **each** VPS (staging host: only `/opt/workchop-staging`; production host: only `/opt/workchop`).
-- [ ] Log in as root once and create the deploy user (the same user GitHub Actions uses):
-  ```bash
-  adduser --disabled-password --gecos "" deploy
-  usermod -aG sudo deploy
-  echo 'deploy ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/deploy && chmod 440 /etc/sudoers.d/deploy   # needed for nginx/certbot steps; you may tighten later
-  mkdir -p /home/deploy/.ssh && chmod 700 /home/deploy/.ssh && chown deploy:deploy /home/deploy/.ssh
-  ```
-- [ ] Install Docker Engine + Compose v2, add `deploy` to the `docker` group:
-  ```bash
-  curl -fsSL https://get.docker.com | sh
-  usermod -aG docker deploy
-  docker compose version        # must print v2.x
-  ```
-- [ ] Firewall: only SSH, HTTP, HTTPS. (The compose file binds the API to `127.0.0.1` and publishes **no** database/Redis ports, because Docker-published ports bypass `ufw`.)
-  ```bash
-  apt-get update && apt-get install -y ufw
-  ufw default deny incoming && ufw default allow outgoing
-  ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp
-  ufw --force enable && ufw status verbose
-  ```
-- [ ] Swap (so a build-time or memory spike does not OOM-kill the database): 
-  ```bash
-  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
-  echo '/swapfile none swap sw 0 0' >> /etc/fstab && echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl -p /etc/sysctl.d/99-swap.conf
-  ```
-- [ ] Optional hardening: `apt-get install -y unattended-upgrades fail2ban`; after SSH key login works (step 3), set `PasswordAuthentication no` in `/etc/ssh/sshd_config` and `systemctl reload ssh`.
-- [ ] Create the deployment directory (owned by `deploy`) and its FCM secrets directory:
-  ```bash
-  # production host
-  sudo mkdir -p /opt/workchop/secrets && sudo chown -R deploy:deploy /opt/workchop
-  # staging host
-  sudo mkdir -p /opt/workchop-staging/secrets && sudo chown -R deploy:deploy /opt/workchop-staging
-  ```
-- [ ] Install nginx + certbot:
-  ```bash
-  sudo apt-get install -y nginx certbot python3-certbot-nginx
-  ```
-- [ ] **Shared VPS with your other projects?** Do not touch their containers. Pick `API_PORT` values that are free (`ss -ltn | grep -E ':(8000|8001)\b'` must print nothing) and edit `API_PORT` in the env files + the `server 127.0.0.1:<port>` line in the nginx files if 8000/8001 are taken.
+### 1a. AWS EC2 with Terraform (chosen path)
 
-## 2. DNS **[S: staging-api] [P: api]**
+`deploy/terraform/` builds both hosts and prepares them on first boot (deploy user, Docker, swap, directories, nginx files, certbot, SSH hardening, fail2ban, security updates). Full guide: **`docs/deployment/AWS_EC2.md`**.
 
-- [ ] At your DNS provider for `workchop.app` (or the domain you actually own; if it differs, change it in the two files under `deploy/nginx/` and in `.env.*.example` before you encrypt), create **A records** pointing at the VPS IPv4:
-  | Host | Type | Value | TTL |
+- [ ] Make the decisions in `AWS_EC2.md` section 2: **which AWS account/profile**, region (default `eu-west-1`), instance sizes (default `t3.medium` prod / `t3.small` staging, ~$63-65/month in total), admin SSH CIDRs (default open, because GitHub runners deploy over SSH), offsite S3 backup bucket yes/no.
+- [ ] Generate the two deploy keys first (step 3's `ssh-keygen` lines); Terraform needs their **public** halves.
+- [ ] `aws sso login --profile <p>` and `aws sts get-caller-identity --profile <p>`: confirm the account ID is Workchop's.
+- [ ] In `deploy/terraform/`: `cp terraform.tfvars.example terraform.tfvars`, fill it, then `terraform init`, `terraform plan -out tfplan` (expect ~18 to add, nothing to destroy), `terraform apply tfplan`.
+- [ ] Wait for first boot: `ssh ubuntu@<IP> 'cloud-init status --wait --long'` on each host must end in `status: done`.
+- [ ] Back up `deploy/terraform/terraform.tfstate` (gitignored) somewhere private.
+- [ ] Send back: `terraform output elastic_ips` (production and staging IPs) and the region.
+
+### 1b. Any other VPS (generic path)
+
+Ubuntu 24.04 LTS (22.04 fine), IPv4. Production **2 vCPU / 4 GB / 40 GB** minimum (the container memory limits add up to about 3.1 GB); staging **2 vCPU / 2-4 GB** (single-VPS option: **8 GB**). On **each** host, as root:
+
+```bash
+adduser --disabled-password --gecos "" deploy
+mkdir -p /home/deploy/.ssh && chmod 700 /home/deploy/.ssh && chown deploy:deploy /home/deploy/.ssh
+curl -fsSL https://get.docker.com | sh && usermod -aG docker deploy && docker compose version   # must print v2.x
+apt-get install -y ufw nginx certbot python3-certbot-nginx unattended-upgrades fail2ban
+ufw default deny incoming && ufw default allow outgoing && ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab && echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl -p /etc/sysctl.d/99-swap.conf
+mkdir -p /opt/workchop/secrets && chown -R deploy:deploy /opt/workchop                  # production host
+mkdir -p /opt/workchop-staging/secrets && chown -R deploy:deploy /opt/workchop-staging  # staging host
+```
+
+The pipeline itself never uses sudo; do the nginx/certbot/FCM steps (step 8) as root or your own sudo user. After key login works (step 3), set `PasswordAuthentication no` in `/etc/ssh/sshd_config` and `systemctl reload ssh`. The compose file binds the API to `127.0.0.1` and publishes **no** database/Redis ports (Docker-published ports bypass `ufw`). **Shared VPS with your other projects?** Do not touch their containers; pick free `API_PORT` values (`ss -ltn | grep -E ':(8000|8001)\b'` must print nothing) and change `API_PORT` in the env files + the `server 127.0.0.1:<port>` line in the nginx files if 8000/8001 are taken. Send back: the production and staging IPs and the provider.
+
+## 2. DNS at Namecheap **[S: staging-api] [P: api]**
+
+`workchop.app` is at Namecheap (the landing site on Vercel keeps its own records; you only **add** two). If you use a different domain, change it in the two files under `deploy/nginx/` and in `.env.*.example` before you encrypt (and before `terraform apply`, which copies the nginx files onto the hosts).
+
+- [ ] Namecheap → **Domain List** → **Manage** (workchop.app) → **Advanced DNS** → **Host Records** → **Add New Record** (EC2: values from `terraform output namecheap_a_records`):
+  | Type | Host | Value | TTL |
   |---|---|---|---|
-  | `staging-api` | A | `<STAGING IP>` | 300 |
-  | `api` | A | `<PROD IP>` | 300 |
-- [ ] Check: `dig +short staging-api.workchop.app` and `dig +short api.workchop.app` both return the VPS IP before running certbot (step 8).
+  | A Record | `staging-api` | `<STAGING IP>` | 5 min |
+  | A Record | `api` | `<PROD IP>` | 5 min |
+
+  Save each row with the green tick. If the nameservers are not Namecheap BasicDNS (e.g. Vercel's), add the records wherever those nameservers are managed.
+- [ ] Check: `dig +short staging-api.workchop.app` and `dig +short api.workchop.app` both return the right IP before running certbot (step 8).
 - [ ] Send back: "DNS done" (and the real domain if it is not `workchop.app`).
 
 ## 3. SSH deploy key **[S+P]**
@@ -92,13 +83,22 @@ from memory of those dashboards and can drift; the exact URLs/values come from t
   ```bash
   ssh-keygen -t ed25519 -f ~/.ssh/workchop_deploy_staging -C "gha-workchop-staging" -N ""
   ssh-keygen -t ed25519 -f ~/.ssh/workchop_deploy_prod    -C "gha-workchop-prod"    -N ""
-  ssh-copy-id -i ~/.ssh/workchop_deploy_staging.pub deploy@<STAGING IP>      # staging key -> staging host ONLY
-  ssh-copy-id -i ~/.ssh/workchop_deploy_prod.pub    deploy@<PROD IP>         # prod key    -> production host ONLY
-  ssh -i ~/.ssh/workchop_deploy_staging deploy@<STAGING IP> 'docker ps && echo ok'   # must print the table and "ok"
+  ```
+  (No passphrase is simplest. If you set one, also create the optional `VPS_SSH_PASSPHRASE` secret in step 6.)
+- [ ] Install the public halves:
+  - **EC2:** already done: they went into `deploy_public_keys` in `terraform.tfvars` (step 1a), and cloud-init installed each one on its own host only.
+  - **Generic VPS:** `deploy` has no password, so `ssh-copy-id deploy@...` cannot log in; append the key as root instead (staging key to the staging host only, production key to the production host only):
+    ```bash
+    ssh root@<STAGING IP> 'cat >> /home/deploy/.ssh/authorized_keys && chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys' < ~/.ssh/workchop_deploy_staging.pub
+    ssh root@<PROD IP>    'cat >> /home/deploy/.ssh/authorized_keys && chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys' < ~/.ssh/workchop_deploy_prod.pub
+    ```
+    Single-VPS option: two keys and two users as described in step 1.
+- [ ] Test both (must print the empty container table and "ok"):
+  ```bash
+  ssh -i ~/.ssh/workchop_deploy_staging deploy@<STAGING IP> 'docker ps && echo ok'
   ssh -i ~/.ssh/workchop_deploy_prod    deploy@<PROD IP>    'docker ps && echo ok'
   ```
-  (No passphrase is simplest. If you set one, also create the optional `VPS_SSH_PASSPHRASE` secret in step 6.) Single-VPS option: still use two keys and two users as described in step 1.
-- [ ] Optional but wise: accept the host key once so the first manual SSH is not blind: `ssh-keyscan <VPS IP>` and compare the fingerprint with your provider's console.
+- [ ] Optional but wise: compare the host key fingerprint on first connect (EC2: `aws ec2 get-console-output --instance-id <id> --profile <p> --output text | grep -A5 'BEGIN SSH HOST KEY'`; other providers: their web console).
 
 ## 4. Branches and protection **[S+P]** (run once, from any clone, after this PR is merged)
 
@@ -224,22 +224,24 @@ Names are exactly what the workflows read (`grep -rhoE "(secrets|vars)\.[A-Za-z_
 | `FCM_ENABLED` | `false` is fine | `true` | needs the service-account file (step 8) |
 | backup vars | skip | optional offsite (`ENABLE_CLOUD_BACKUP`, `CLOUD_PROVIDER`, …) | see `docs/deployment/BACKUPS_GUIDE.md` |
 
-## 8. VPS: FCM file, nginx, TLS **[S now, P later]**
+## 8. Hosts: FCM file, nginx, TLS **[S now, P later]**
 
-- [ ] **[S+P]** Firebase service account JSON → the VPS (the file must **exist** before the first deploy or Docker creates a *directory* at that path, even when `FCM_ENABLED=false`):
+`<ADMIN>` below is the host's sudo user: **`ubuntu` on EC2** (your admin key, `ssh -i ~/.ssh/<admin key> ubuntu@<IP>`), root or your own sudo user elsewhere. The `deploy` user has no sudo.
+
+- [ ] **[S+P]** Firebase service account JSON → the host (the file must **exist** before the first deploy or Docker creates a *directory* at that path, even when `FCM_ENABLED=false`):
   1. Firebase console → project settings (the project the mobile app uses; the code's default file name mentions `workchop-b3069`) → **Service accounts** → **Generate new private key**.
   2. **Production host:**
      ```bash
      scp ~/Downloads/<downloaded>.json deploy@<PROD IP>:/opt/workchop/secrets/fcm-service-account.json
-     ssh deploy@<PROD IP> 'sudo chown 1000:1000 /opt/workchop/secrets/fcm-service-account.json && chmod 600 /opt/workchop/secrets/fcm-service-account.json'
+     ssh <ADMIN>@<PROD IP> 'sudo chown 1000:1000 /opt/workchop/secrets/fcm-service-account.json && sudo chmod 600 /opt/workchop/secrets/fcm-service-account.json'
      ```
-     (UID 1000 is the non-root user inside the API image.)
-  3. **Staging host: never the production service account.** With `FCM_ENABLED=false` (the staging default) create a placeholder; if you want real pushes on staging, create a separate Firebase project and use its key instead:
+     (UID 1000 is the non-root user inside the API image. To replace the file later, `sudo rm` it as `<ADMIN>` first: `deploy` cannot overwrite a file owned by UID 1000.)
+  3. **Staging host: never the production service account.** With `FCM_ENABLED=false` (the staging default) use a placeholder; if you want real pushes on staging, create a separate Firebase project and use its key instead. **EC2: already created by cloud-init, skip.** Generic VPS:
      ```bash
-     ssh deploy@<STAGING IP> "echo '{}' > /opt/workchop-staging/secrets/fcm-service-account.json && sudo chown 1000:1000 /opt/workchop-staging/secrets/fcm-service-account.json && chmod 600 /opt/workchop-staging/secrets/fcm-service-account.json"
+     ssh <ADMIN>@<STAGING IP> "echo '{}' | sudo tee /opt/workchop-staging/secrets/fcm-service-account.json >/dev/null && sudo chown 1000:1000 /opt/workchop-staging/secrets/fcm-service-account.json && sudo chmod 600 /opt/workchop-staging/secrets/fcm-service-account.json"
      ```
      `.env.staging.example` already points `FCM_SERVICE_ACCOUNT_FILE_HOST` at `/opt/workchop-staging/secrets/`.
-- [ ] **[S]** nginx for staging, on the VPS (files are in this repo under `deploy/nginx/`; copy them over with `scp` or paste):
+- [ ] **[S]** nginx for staging. **EC2: already done by cloud-init** (files from `deploy/nginx/` in place, site enabled); just check `ssh <ADMIN>@<STAGING IP> 'sudo nginx -t'`. Generic VPS, as `<ADMIN>` (copy the files over with `scp` or paste):
   ```bash
   sudo cp workchop-proxy.conf        /etc/nginx/snippets/workchop-proxy.conf
   sudo cp websocket-upgrade.conf     /etc/nginx/conf.d/websocket-upgrade.conf     # once per VPS; skip if another site already defines $connection_upgrade
@@ -247,12 +249,12 @@ Names are exactly what the workflows read (`grep -rhoE "(secrets|vars)\.[A-Za-z_
   sudo ln -s /etc/nginx/sites-available/workchop-api-staging /etc/nginx/sites-enabled/
   sudo nginx -t && sudo systemctl reload nginx
   ```
-- [ ] **[S]** TLS (DNS from step 2 must resolve first):
+- [ ] **[S]** TLS, as `<ADMIN>` on the staging host (DNS from step 2 must resolve first):
   ```bash
   sudo certbot --nginx -d staging-api.workchop.app --redirect -m <your email> --agree-tos --no-eff-email
   sudo certbot renew --dry-run          # proves auto-renewal (systemd timer installed by the package)
   ```
-- [ ] **[P]** later, same with `api.workchop.app.conf` → `/etc/nginx/sites-available/workchop-api`, then `sudo certbot --nginx -d api.workchop.app --redirect -m <your email> --agree-tos --no-eff-email`.
+- [ ] **[P]** later, same with `api.workchop.app.conf` → `/etc/nginx/sites-available/workchop-api` (EC2: already in place), then on the production host `sudo certbot --nginx -d api.workchop.app --redirect -m <your email> --agree-tos --no-eff-email`.
 - [ ] The edge allows request bodies up to **15 MB** (portfolio images are capped at 10 MB each by the app) and proxies `POST /api/v1/payments/webhook` and `POST /api/v1/verification/webhook` unchanged; do not put basic-auth or IP allow-lists on those two.
 
 ## 9. First staging deploy **[S]**
@@ -322,7 +324,7 @@ Names are exactly what the workflows read (`grep -rhoE "(secrets|vars)\.[A-Za-z_
 
 | When | Send |
 |---|---|
-| After step 1 | VPS IP, provider, size |
+| After step 1 | production and staging IPs, provider (EC2: region) |
 | After step 2 | "DNS done" + the real domain if not `workchop.app` |
 | After step 6 | `gh secret list` / `gh variable list` output for staging (names only) |
 | After step 9 | "staging up" or the failing log lines |

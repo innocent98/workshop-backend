@@ -2,7 +2,8 @@
 
 How the deployed stack is laid out and operated. The one-time owner setup (accounts, DNS, secrets) is
 in [OWNER-SETUP-CHECKLIST.md](OWNER-SETUP-CHECKLIST.md); what each CI/CD stage does is in
-[CICD_PIPELINE.md](CICD_PIPELINE.md). This replaces the temporary VPS guide
+[CICD_PIPELINE.md](CICD_PIPELINE.md); the two AWS EC2 hosts are built with Terraform per
+[AWS_EC2.md](AWS_EC2.md). This replaces the temporary VPS guide
 (`docs/VPS_TEMP_DEPLOY.md`, now deprecated).
 
 ## Compose files

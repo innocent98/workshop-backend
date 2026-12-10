@@ -1,0 +1,21 @@
+# Terraform state holds every resource attribute (IPs, account ID, instance IDs):
+# never commit it. Use local state, or the S3 backend in backend.tf.example.
+*.tfstate
+*.tfstate.*
+.terraform/
+crash.log
+crash.*.log
+*.tfplan
+tfplan
+# Your real values (account-specific keys, CIDRs). Commit only the .example.
+*.tfvars
+*.tfvars.json
+!terraform.tfvars.example
+# Your local backend config, if you copy backend.tf.example.
+backend.tf
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
