@@ -6,7 +6,8 @@
 #      like from a power cut), and it survives the instance and the volume being lost.
 #   2. Optional (var.enable_offsite_backup_bucket): a private, versioned S3 bucket that
 #      backup_cron.sh uploads each dump to (CLOUD_PROVIDER=s3), through an instance role
-#      that can put/get/list under backups/ but never delete.
+#      that can put/get/list under backups/ but never delete; Object Lock (governance)
+#      keeps every version for backup_retention_days even if the host overwrites it.
 
 # ---------------------------------------------------------------------------
 # 1. Daily EBS snapshots (DLM)
@@ -83,6 +84,8 @@ resource "aws_s3_bucket" "backups" {
   count = var.enable_offsite_backup_bucket ? 1 : 0
 
   bucket = local.backup_bucket_name
+  # Object Lock (below) makes every dump version undeletable for backup_retention_days.
+  object_lock_enabled = true
 
   tags = {
     Name        = local.backup_bucket_name
@@ -120,6 +123,26 @@ resource "aws_s3_bucket_versioning" "backups" {
   versioning_configuration {
     status = "Enabled"
   }
+}
+
+# GOVERNANCE-mode default retention: no version can be deleted or have its lock shortened
+# for backup_retention_days without s3:BypassGovernanceRetention, which the host's role does
+# not have. A compromised host that overwrites a dump only adds a new version; the old one
+# stays until its lock expires. Your own admin role can still bypass it (COMPLIANCE mode
+# would bind even the account root; not chosen, so a mistake stays fixable).
+resource "aws_s3_bucket_object_lock_configuration" "backups" {
+  count = var.enable_offsite_backup_bucket ? 1 : 0
+
+  bucket = aws_s3_bucket.backups[0].id
+
+  rule {
+    default_retention {
+      mode = "GOVERNANCE"
+      days = var.backup_retention_days
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.backups]
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "backups" {
@@ -195,8 +218,8 @@ resource "aws_s3_bucket_policy" "backups" {
 }
 
 # Instance role for the production host: only the backups/ prefix of that bucket.
-# No s3:DeleteObject, so a compromised host cannot wipe the offsite copies (and
-# versioning keeps the old version if it overwrites one).
+# No s3:DeleteObject and no s3:BypassGovernanceRetention: with Object Lock, a compromised
+# host can neither delete a dump nor make an overwrite stick past the retention window.
 
 data "aws_iam_policy_document" "ec2_assume" {
   statement {

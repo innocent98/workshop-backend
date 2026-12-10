@@ -52,7 +52,7 @@ These are yours to make. Everything else has a default.
 | **Region** | `eu-west-1` (Ireland) | Enabled everywhere, ~100 ms to Lagos. `af-south-1` (Cape Town) is closer but is an **opt-in** region (Account → AWS Regions → Enable, takes minutes) and costs roughly 15-25 % more. `eu-west-2` (London) is a fine alternative. |
 | **Instance sizes** | prod `t3.medium`, staging `t3.small` | The compose memory limits add up to ~3.1 GB, so production needs 4 GB. Keep x86 (`t3`): the pipeline builds an amd64-only image, so Graviton (`t4g`, ~20 % cheaper) fails to pull until the image is multi-arch. |
 | **Admin SSH CIDRs** | `0.0.0.0/0` | See section 6. Narrowing it breaks CD with GitHub-hosted runners. |
-| **Offsite pg_dump bucket** | off | `enable_offsite_backup_bucket = true` creates a private S3 bucket in the same account and an instance role allowed only to put/get/list `backups/`. Alternative: Backblaze B2 via rclone (`docs/deployment/BACKUPS_GUIDE.md`), which keeps backups outside AWS entirely. |
+| **Offsite pg_dump bucket** | off | `enable_offsite_backup_bucket = true` creates a private S3 bucket with Object Lock in the same account and an instance role allowed only to put/get/list `backups/` (no delete, no lock bypass). Alternative: Backblaze B2 via rclone (`docs/deployment/BACKUPS_GUIDE.md`), which keeps backups outside AWS entirely. |
 
 ## 3. Approximate monthly cost
 
@@ -106,7 +106,7 @@ Prerequisites on your Mac: Terraform 1.6+ (`brew install terraform`), AWS CLI v2
    terraform apply tfplan
    ```
    The plan should **add about 18 resources** and change or destroy nothing (2 instances, 2 Elastic
-   IPs, 2 security groups with 8 rules, the key pair, the DLM role and policy; the bucket adds 10
+   IPs, 2 security groups with 8 rules, the key pair, the DLM role and policy; the bucket adds 11
    more). If it wants to destroy anything on a later run, stop and read why.
 5. **Outputs.**
    ```bash
@@ -185,7 +185,11 @@ AWS_S3_BUCKET=<terraform output backup_bucket_name>
 ```
 
 Next day: `aws s3 ls s3://<bucket>/backups/ --recursive --profile <workchop-profile>` from your Mac.
-The instance role cannot delete objects, so a compromised host cannot wipe the offsite copies.
+The bucket has **Object Lock in governance mode**: every uploaded version is locked for
+`backup_retention_days`. The instance role can neither delete objects nor bypass the lock, so a
+compromised host cannot wipe the offsite copies; overwriting a dump only adds a version, and the
+locked original stays. Your own admin role can still bypass governance mode (to clean up a mistake);
+compliance mode, which binds even the account root, was not chosen for that reason.
 
 Restore from a snapshot (whole disk): EC2 → Snapshots → the snapshot → Create volume (same AZ) →
 stop the instance → detach the old root volume → attach the new one as `/dev/sda1` → start. The

@@ -231,9 +231,9 @@ variable "ebs_snapshot_time_utc" {
 
 variable "enable_offsite_backup_bucket" {
   description = <<-EOT
-    Create a private, versioned S3 bucket for the production pg_dump uploads and give the
-    production host a write-only-ish instance role for it (put/get/list under backups/, no
-    delete). Off by default. When on, set ENABLE_CLOUD_BACKUP=true, CLOUD_PROVIDER=s3 and
+    Create a private, versioned S3 bucket with Object Lock (governance mode) for the production
+    pg_dump uploads and give the production host an instance role for it (put/get/list under
+    backups/, no delete, no lock bypass). Off by default. When on, set ENABLE_CLOUD_BACKUP=true, CLOUD_PROVIDER=s3 and
     AWS_S3_BUCKET=<output backup_bucket_name> in .env.production.
   EOT
   type        = bool
@@ -247,7 +247,7 @@ variable "backup_bucket_name" {
 }
 
 variable "backup_retention_days" {
-  description = "Days the S3 bucket keeps each pg_dump (current version). Previous versions are kept 30 more days."
+  description = "Days each pg_dump version is locked (Object Lock, governance) and kept as the current version. Overwritten versions expire 30 days after they become noncurrent, never before their lock ends."
   type        = number
   default     = 90
 

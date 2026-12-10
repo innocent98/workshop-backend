@@ -33,7 +33,7 @@ security choices (open port 22, no sudo for `deploy`, IMDS hop limit) where they
 | Embedded files | `deploy/nginx/*` and `bootstrap.sh` embedded gz+b64 in cloud-init (≈9 KB of 16 KB) | inline YAML blocks (indentation-fragile, ~15 KB) |
 | Production protection | `disable_api_termination`, `prevent_destroy` on instance and EIP, root volume kept on termination | none |
 | Snapshots | DLM daily at 03:00 UTC (after the 02:00 `pg_dump`), keep 7, crash-consistent | AWS Backup (more moving parts for one volume) |
-| Offsite dumps | optional bucket (off by default): versioned, public access blocked, TLS-only policy, lifecycle; instance role can put/get/list `backups/*` only, **no delete** | always-on bucket; B2/rclone stays documented as the outside-AWS option |
+| Offsite dumps | optional bucket (off by default): versioned, **Object Lock (governance, `backup_retention_days`)**, public access blocked, TLS-only policy, lifecycle; instance role can put/get/list `backups/*` only, no delete, no lock bypass (added after the automated security review: versioning alone let a compromised host overwrite every dump and wait out the 30-day noncurrent expiry) | always-on bucket; compliance mode (unremovable even by root); a deny-overwrite policy (`s3:if-none-match`, needs a script change); B2/rclone stays documented as the outside-AWS option |
 | Cron PATH | `backup_cron.sh` appends `/usr/local/bin:/snap/bin` | relying on cron's `/usr/bin:/bin` (the snap AWS CLI would never be found and uploads would silently skip) |
 | State | local, gitignored; `backend.tf.example` for S3 (`use_lockfile`) | committing state / a bucket bootstrapped by this same config |
 | Patching | full upgrade on first boot (reboot if required), then unattended **security** updates, no automatic reboot; Docker's repo excluded | auto-reboot (restarts production at random) |
@@ -49,8 +49,8 @@ security choices (open port 22, no sudo for `deploy`, IMDS hop limit) where they
 | Docs | `docs/deployment/AWS_EC2.md` (new), `docs/deployment/OWNER-SETUP-CHECKLIST.md` (steps 1-3 EC2 path + Namecheap DNS, step 8 uses the admin user, generic deploy-key install fixed: `ssh-copy-id` cannot log in as a password-less `deploy`) |
 
 Resources (default): 1 key pair, 2 SGs + 8 rules, 2 instances, 2 EIPs, DLM role + attachment + policy
-(18). Bucket on: +10 (bucket, public access block, ownership, versioning, SSE, lifecycle, policy,
-role, role policy, instance profile).
+(18). Bucket on: +11 (bucket, public access block, ownership, versioning, Object Lock, SSE, lifecycle,
+policy, role, role policy, instance profile).
 
 ## Verification
 
