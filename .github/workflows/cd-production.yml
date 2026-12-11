@@ -88,6 +88,11 @@ jobs:
             resolve "${PROOF_TAG}"
             [ "${RESOLVE_RC}" -eq 0 ] || {
               echo "::error::${MANUAL_TAG} (${DIGEST}) was never staging-verified (no tag ${PROOF_TAG}). Production only runs verified images."; exit 1; }
+            # WORKCHOP: the proof tag must name THESE bytes, not merely exist. A tag with the right
+            # name on a different digest (e.g. a retag that re-wrapped the image in a new index)
+            # proves nothing about ${DIGEST}; the push-to-main path below already compares digests.
+            [ "${RESOLVE_OUT}" = "${DIGEST}" ] || {
+              echo "::error::${PROOF_TAG} resolves to ${RESOLVE_OUT}, not ${DIGEST}; refusing to treat it as proof."; exit 1; }
             PROOF="by digest: ${PROOF_TAG}"
           else
             # ---- Push to main ----

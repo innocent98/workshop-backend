@@ -317,7 +317,16 @@ jobs:
           TAG_BY_DIGEST="verified-${DIGEST/:/-}"
 
           # Adds tags to the existing manifest. Nothing is rebuilt or re-pushed.
-          docker buildx imagetools create \
+          # WORKCHOP: --prefer-index=false is what makes this a true copy. With ONE source,
+          # buildx defaults to --prefer-index=true and wraps a single-platform manifest (what
+          # build-push-action pushes here: provenance and SBOM are off) in a NEW image index,
+          # so the tags got a different digest from the tested image and production could
+          # never match them (first staging run, 2026-12-11: e98f4a47... tagged as 1878ede1...).
+          # Refuse a buildx without the flag rather than silently re-wrapping.
+          IMAGETOOLS_HELP="$(docker buildx imagetools create --help 2>&1 || true)"
+          grep -q -- '--prefer-index' <<<"${IMAGETOOLS_HELP}" || {
+            echo "::error::This buildx ($(docker buildx version)) has no --prefer-index; cannot retag without changing the digest."; exit 1; }
+          docker buildx imagetools create --prefer-index=false \
             --tag "${IMAGE}:${TAG_BY_COMMIT}" \
             --tag "${IMAGE}:${TAG_BY_DIGEST}" \
             "${TESTED_REF}"
