@@ -51,6 +51,6 @@ Not verified at #14: any container on the host, TLS, the first CD run. TLS was c
 
 ## Follow-ups (owner)
 1. ~~Grow the EBS volume~~: the owner keeps the 8 GB disk (2026-12-11). Done instead: 1 GB swap, journald cap, db/redis pre-pulled (2.6 GB free), and the deploy keeps only the current and previous API image (PR `fix/deploy-image-prune`; runbook §1, §4, §7).
-2. ~~Let's Encrypt~~: done 2026-12-11. The certificate covers `staging-api.workchop.app` only, no e-mail is registered and `certbot.timer` renews it (runbook §5). The `renew --dry-run` result is still to be confirmed.
+2. ~~Let's Encrypt~~: done 2026-12-11. The certificate covers `staging-api.workchop.app` only, no e-mail is registered and `certbot.timer` renews it (runbook §5). `certbot renew --dry-run` passed.
 3. ~~Merge #14 → create `develop`~~: done 2026-12-11 (`develop` from `1d293c1`, first CD run `48798779353`). Still open: branch protections (`main` linear history; `develop` PR + `CI gate`, strict).
 4. Test keys for Paystack, Dojah, Cloudinary, SMTP into `.env.staging` → re-encrypt → PR into `develop`.

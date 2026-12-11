@@ -110,7 +110,7 @@ sudo certbot renew --dry-run
 - Checked from the Mac: `curl -I http://staging-api.workchop.app` → `301` to `https://staging-api.workchop.app/`;
   `curl -I https://staging-api.workchop.app` → `502` from nginx (expected before the app runs). Certificate:
   issuer Let's Encrypt `YE1`, SAN `staging-api.workchop.app` only, `notAfter` 2027-03-11.
-- `certbot renew --dry-run`: started by the lead session; its result was not captured in this log.
+- `certbot renew --dry-run`: **passed** ("all simulated renewals succeeded" for `/etc/letsencrypt/live/staging-api.workchop.app/fullchain.pem`).
 - certbot rewrote `/etc/nginx/sites-available/workchop-api-staging` (443 block, certificate paths, redirect). The
   install step above re-copies the repo file only while it has no `listen 443`, so it will not undo this.
 
