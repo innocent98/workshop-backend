@@ -149,9 +149,16 @@ cmd_verify() {
     local key
     key=$(get_key "$env")
 
-    if ENV_ENC_PASS="$key" openssl enc -aes-256-cbc -d -pbkdf2 -iter 100000 \
-        -in "$enc" -pass env:ENV_ENC_PASS 2>/dev/null | head -1 | grep -q '='; then
-        echo -e "${GREEN}Verification passed.${NC} .env.$env.enc can be decrypted."
+    # Same rule as the deploy action: it decrypts and has at least 3 KEY=value lines. (Checking
+    # only the first line for '=' passed the template by accident, "# ====", and failed any real
+    # file that starts with a plain comment.) Decrypt into a variable, not a pipe into `grep -q`,
+    # so an early grep exit cannot SIGPIPE openssl under pipefail.
+    local plain vars
+    if plain=$(ENV_ENC_PASS="$key" openssl enc -aes-256-cbc -d -pbkdf2 -iter 100000 \
+            -in "$enc" -pass env:ENV_ENC_PASS 2>/dev/null) \
+        && vars=$(grep -cE '^[A-Za-z_][A-Za-z0-9_]*=' <<<"$plain" || true) \
+        && [ "${vars:-0}" -ge 3 ]; then
+        echo -e "${GREEN}Verification passed.${NC} .env.$env.enc can be decrypted (${vars} variables)."
     else
         echo -e "${RED}Verification failed.${NC} Wrong key or corrupted file."
         exit 1
