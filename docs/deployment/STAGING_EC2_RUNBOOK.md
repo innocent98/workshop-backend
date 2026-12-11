@@ -85,7 +85,7 @@ grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fs
 echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl -p /etc/sysctl.d/99-swap.conf
 ```
 
-### 5. nginx (HTTP only for now)
+### 5. nginx + TLS
 ```bash
 install -m 644 deploy/nginx/workchop-proxy.conf     /etc/nginx/snippets/workchop-proxy.conf
 install -m 644 deploy/nginx/websocket-upgrade.conf  /etc/nginx/conf.d/websocket-upgrade.conf
@@ -98,13 +98,21 @@ nginx -t && systemctl reload nginx
 Evidence: `curl -I http://staging-api.workchop.app` from outside → `HTTP/1.1 502 Bad Gateway` from nginx (expected: no API yet).
 So **port 80 is open** in the security group. Port 443 answers `Connection refused` (not a timeout), so it is not dropped by the security group either; nothing listens there until certbot runs.
 
-**TLS: waits for the owner's OK on Let's Encrypt's terms.** Then, as `ubuntu`:
+**TLS: done 2026-12-11** (the owner accepted Let's Encrypt's terms; the lead session ran it as `ubuntu`):
 ```bash
 sudo certbot --nginx -d staging-api.workchop.app --redirect --agree-tos --register-unsafely-without-email
 sudo certbot renew --dry-run
 ```
-(Use `-m <email>` instead of `--register-unsafely-without-email` if the owner gives an address for expiry notices.)
-TLS must exist **before the first deploy**: the live E2E job calls `https://staging-api.workchop.app`.
+- Only `staging-api.workchop.app` (not `api.`). **No e-mail is registered**, so Let's Encrypt sends no expiry warnings.
+  Renewal is automatic through the `certbot.timer` systemd timer installed by the package (twice a day; it renews
+  within 30 days of expiry). Check it with `systemctl list-timers certbot.timer` and `sudo certbot certificates`.
+  To add an address later: `sudo certbot update_account -m <email>`.
+- Checked from the Mac: `curl -I http://staging-api.workchop.app` → `301` to `https://staging-api.workchop.app/`;
+  `curl -I https://staging-api.workchop.app` → `502` from nginx (expected before the app runs). Certificate:
+  issuer Let's Encrypt `YE1`, SAN `staging-api.workchop.app` only, `notAfter` 2027-03-11.
+- `certbot renew --dry-run`: started by the lead session; its result was not captured in this log.
+- certbot rewrote `/etc/nginx/sites-available/workchop-api-staging` (443 block, certificate paths, redirect). The
+  install step above re-copies the repo file only while it has no `listen 443`, so it will not undo this.
 
 ### 6. Memory sizing for a 2 GB host
 The production defaults in `docker-compose.prod.yml` add up to ~3.1 GB of container limits (api 768M, worker 768M + concurrency 2, beat 256M, db 1G, redis 320M).
@@ -132,7 +140,8 @@ Staging limits total ~1.9 GB, with 1 GB swap as a cushion for the one-off `alemb
 ## GitHub (done 2026-12-11)
 - Environment `staging`, deployment branches = custom policy `develop` only. **No `production` Environment.**
 - Secrets: `VPS_HOST`, `VPS_USERNAME` (`deploy`), `VPS_SSH_KEY`, `DEPLOY_PATH` (`/opt/workchop-staging`), `ENV_ENCRYPTION_KEY`. Variable: `APP_URL` = `https://staging-api.workchop.app`.
-- `develop` **not created yet**: creating it triggers CD (staging), so `.env.staging.enc` must be on `main` first, the disk must be grown and TLS must exist.
+- `develop` **created 2026-12-11** from `main` `1d293c1` (after #14 merged and TLS was in place). That push started the first CD (staging) run, `48798779353`.
+- Still to set: branch protections (`main`: linear history; `develop`: PR + `CI gate`, strict).
 
 ## Staging env file
 - `.env.staging.enc` is committed. The plaintext `.env.staging` and the key `.env.staging.key` (both gitignored, mode 600) live only in the lead's main checkout on the Mac.
