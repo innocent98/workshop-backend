@@ -86,6 +86,7 @@ Paystack `POST /api/v1/payments/webhook`, Dojah `POST /api/v1/verification/webho
 - **Resolved (PR #12, `docs/sop/dependency-security-bump.md`):** the first image scan found fixable HIGH/CRITICAL CVEs in the Python dependencies and the base image's setuptools. They were fixed in `poetry.lock` and the Dockerfile, and Trivy in `image-check` is blocking again (`exit-code: '1'`, `ignore-unfixed: true`). Accepted unfixed findings (python-jose, ecdsa) are listed in that SOP.
 
 - Owner supplies VPS, DNS, secrets, provider keys, env encryption: `docs/deployment/OWNER-SETUP-CHECKLIST.md`.
+- **2026-12-11: staging only, on one EC2 instance.** Host prep, the `staging` Environment, `.env.staging.enc` and env-overridable memory limits (production defaults unchanged) are recorded in `docs/sop/staging-ec2-setup.md` and `docs/deployment/STAGING_EC2_RUNBOOK.md`. No production host or Environment exists yet.
 - **Paystack webhook secret footgun (code, not changed here):** `PAYSTACK_WEBHOOK_SECRET` is a separate setting that must equal the secret key and makes every webhook fail closed when empty; falling back to `PAYSTACK_SECRET_KEY` in `verify_webhook_signature` would remove the trap.
 - `celery_beat` schedule is not persisted across container recreation (`/tmp/celerybeat-schedule`); the three hourly tasks are idempotent, so they simply run at start. A named volume would need a writable path for uid 1000.
 - `result_backend_transport_options={"master_name": "mymaster"}` in `app/celery_app.py` is a Sentinel option on a plain Redis URL; harmless today, worth a clean-up.

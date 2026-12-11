@@ -17,6 +17,17 @@ list has been executed against a real VPS, GitHub Environment, Paystack, Dojah, 
 Firebase account**: the first staging deploy is the real test. Provider dashboard paths are given
 from memory of those dashboards and can drift; the exact URLs/values come from the code.
 
+> **Today's state (2026-12-11): STAGING ONLY, on one AWS EC2 instance used as a plain VPS**
+> (`13.50.236.104`, 2 vCPU / 1.9 GB). There is no production host and no `production` Environment yet;
+> every **[P]** item waits. Done for staging (the record is in `docs/deployment/STAGING_EC2_RUNBOOK.md`):
+> host packages, Docker, SSH hardening, ufw, fail2ban, the `deploy` user (docker group, no sudo) and its own
+> key, `/opt/workchop-staging` + FCM placeholder, the nginx site on HTTP, the `staging` Environment (`develop`
+> only) with its five secrets and `APP_URL`, and `.env.staging.enc` with fresh generated secrets and the memory
+> sizing for a 2 GB host. **Still yours:** (1) grow the EBS volume to at least 20 GB (needed for swap and images);
+> (2) OK Let's Encrypt's terms (and an e-mail for expiry notices, optional) so certbot can run; (3) merge the
+> `chore/staging-env` PR; (4) your own test keys for Paystack, Dojah, Cloudinary and SMTP (registration
+> needs SMTP). After (1) to (3), `develop` is created and that push is the first staging deploy.
+
 ---
 
 ## 0. Before anything: GitHub Actions must be able to run

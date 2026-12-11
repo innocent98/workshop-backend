@@ -20,6 +20,11 @@
 # COMPOSE_PROJECT_NAME, API_PORT, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB,
 # FCM_SERVICE_ACCOUNT_FILE_HOST (no default on purpose: staging must never silently mount the
 # production service account).
+#
+# Optional memory sizing (defaults = production values; a small staging host overrides them in
+# its .env, see .env.staging.example): API_MEM_LIMIT, WORKER_MEM_LIMIT, CELERY_WORKER_CONCURRENCY,
+# DB_MEM_LIMIT, POSTGRES_SHARED_BUFFERS, POSTGRES_EFFECTIVE_CACHE_SIZE, REDIS_MEM_LIMIT,
+# REDIS_MAXMEMORY. Beat stays at 256M everywhere.
 
 x-app-env: &app-env
   env_file: .env
@@ -75,13 +80,13 @@ services:
       resources:
         limits:
           cpus: "1"
-          memory: 768M
+          memory: ${API_MEM_LIMIT:-768M}
 
   celery_worker:
     image: ${API_IMAGE:?API_IMAGE is not set; the deploy pins it in .env}
     container_name: ${COMPOSE_PROJECT_NAME:-workchop}_worker
     <<: *app-env
-    command: celery -A app.celery_app worker --loglevel=info --concurrency=2
+    command: celery -A app.celery_app worker --loglevel=info --concurrency=${CELERY_WORKER_CONCURRENCY:-2}
     volumes:
       - ${FCM_SERVICE_ACCOUNT_FILE_HOST:?set FCM_SERVICE_ACCOUNT_FILE_HOST in .env (see .env.<env>.example)}:/run/secrets/fcm-service-account.json:ro
     depends_on:
@@ -102,7 +107,7 @@ services:
       resources:
         limits:
           cpus: "1"
-          memory: 768M
+          memory: ${WORKER_MEM_LIMIT:-768M}
 
   # Exactly ONE beat. Never scale this service: two beats double-fire every schedule
   # (hourly withdrawal reconcile, auto-confirm after the dispute window, OTP cleanup).
@@ -142,7 +147,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is not set}
     # Modest tuning for a 2-4 GB VPS shared with the app; raise on a bigger box.
-    command: postgres -c shared_buffers=256MB -c effective_cache_size=768MB -c max_connections=100
+    # The memory knobs below are env-overridable so a small staging host can shrink them;
+    # the defaults are the production values.
+    command: >
+      postgres -c shared_buffers=${POSTGRES_SHARED_BUFFERS:-256MB}
+      -c effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-768MB} -c max_connections=100
     volumes:
       # Named volume: survives `down` and image updates. NEVER `down -v` in production.
       - postgres_data:/var/lib/postgresql/data
@@ -158,7 +167,7 @@ services:
       resources:
         limits:
           cpus: "1"
-          memory: 1G
+          memory: ${DB_MEM_LIMIT:-1G}
 
   redis:
     image: redis:7-alpine
@@ -167,7 +176,7 @@ services:
     # attempt counters and rate limits. `noeviction` (not the dev stack's allkeys-lru) so
     # memory pressure produces an error instead of silently dropping queued tasks
     # (withdrawals!) or revoked tokens. All app keys carry TTLs, so 256 MB is ample.
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    command: redis-server --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-256mb} --maxmemory-policy noeviction
     volumes:
       - redis_data:/data
     restart: unless-stopped
@@ -181,7 +190,7 @@ services:
       resources:
         limits:
           cpus: "0.5"
-          memory: 320M
+          memory: ${REDIS_MEM_LIMIT:-320M}
 
 volumes:
   postgres_data:
