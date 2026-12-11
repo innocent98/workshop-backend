@@ -16,10 +16,14 @@ Every step below is **idempotent** (safe to re-run). No secret appears in this f
 
 ## What was run (2026-12-11)
 
-### 1. Disk: **NOT DONE, blocked on the owner**
-- `lsblk` shows `nvme0n1` = **8 GB** (root partition 7 GB, filesystem 6.8 GB, 4.3 GB free after the packages).
-  That is too small for the API image, PostGIS, Redis, build layers and 2 GB swap. **Held: swap and every image pull.**
-- When the owner has grown the EBS volume to at least 20 GB (AWS console → Volumes → Modify; no reboot needed), resize online:
+### 1. Disk: 8 GB, kept as is (owner decision 2026-12-11: "make do with the t3.small")
+- `lsblk` shows `nvme0n1` = **8 GB** (root partition 7 GB, filesystem 6.8 GB). The disk is not growing for now, so swap is
+  1 GB (not 2), journald is capped and the deploy keeps only the current and previous API image (§4, §7).
+- Budget (`df -h /`): 4.3 GB free after the packages → 3.2 GB after 1 GB swap → **2.6 GB after pre-pulling
+  `postgis/postgis:15-3.4-alpine` (623 MB) and `redis:7-alpine` (59 MB)**. The API image (python:3.11-slim + deps,
+  estimated 0.5-0.7 GB) comes with the first deploy; that should leave about 1.9 GB, above the 1.5 GB floor.
+  Re-check `df -h /` after the first deploy.
+- If the volume is grown later (AWS console → Volumes → Modify; no reboot needed), resize online:
   ```bash
   sudo growpart /dev/nvme0n1 1
   sudo resize2fs /dev/nvme0n1p1
@@ -73,15 +77,15 @@ Note: on this host uid 1000 is `ubuntu`; inside the image uid 1000 is `appuser`,
 
 Proof: `ssh -i ~/.ssh/workchop_staging_deploy deploy@13.50.236.104 docker ps` prints the (empty) table.
 
-### 4. Swap: **NOT DONE, waits for the disk**
-After the resize (needs 2 GB free on top of the images):
+### 4. Swap: 1 GB (done 2026-12-11)
+1 GB because the disk stays at 8 GB (2 GB if the volume is ever grown):
 ```bash
-fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
 grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl -p /etc/sysctl.d/99-swap.conf
 ```
 
-### 5. nginx (HTTP only for now)
+### 5. nginx + TLS
 ```bash
 install -m 644 deploy/nginx/workchop-proxy.conf     /etc/nginx/snippets/workchop-proxy.conf
 install -m 644 deploy/nginx/websocket-upgrade.conf  /etc/nginx/conf.d/websocket-upgrade.conf
@@ -94,13 +98,21 @@ nginx -t && systemctl reload nginx
 Evidence: `curl -I http://staging-api.workchop.app` from outside → `HTTP/1.1 502 Bad Gateway` from nginx (expected: no API yet).
 So **port 80 is open** in the security group. Port 443 answers `Connection refused` (not a timeout), so it is not dropped by the security group either; nothing listens there until certbot runs.
 
-**TLS: waits for the owner's OK on Let's Encrypt's terms.** Then, as `ubuntu`:
+**TLS: done 2026-12-11** (the owner accepted Let's Encrypt's terms; the lead session ran it as `ubuntu`):
 ```bash
 sudo certbot --nginx -d staging-api.workchop.app --redirect --agree-tos --register-unsafely-without-email
 sudo certbot renew --dry-run
 ```
-(Use `-m <email>` instead of `--register-unsafely-without-email` if the owner gives an address for expiry notices.)
-TLS must exist **before the first deploy**: the live E2E job calls `https://staging-api.workchop.app`.
+- Only `staging-api.workchop.app` (not `api.`). **No e-mail is registered**, so Let's Encrypt sends no expiry warnings.
+  Renewal is automatic through the `certbot.timer` systemd timer installed by the package (twice a day; it renews
+  within 30 days of expiry). Check it with `systemctl list-timers certbot.timer` and `sudo certbot certificates`.
+  To add an address later: `sudo certbot update_account -m <email>`.
+- Checked from the Mac: `curl -I http://staging-api.workchop.app` → `301` to `https://staging-api.workchop.app/`;
+  `curl -I https://staging-api.workchop.app` → `502` from nginx (expected before the app runs). Certificate:
+  issuer Let's Encrypt `YE1`, SAN `staging-api.workchop.app` only, `notAfter` 2027-03-11.
+- `certbot renew --dry-run`: **passed** ("all simulated renewals succeeded" for `/etc/letsencrypt/live/staging-api.workchop.app/fullchain.pem`).
+- certbot rewrote `/etc/nginx/sites-available/workchop-api-staging` (443 block, certificate paths, redirect). The
+  install step above re-copies the repo file only while it has no `listen 443`, so it will not undo this.
 
 ### 6. Memory sizing for a 2 GB host
 The production defaults in `docker-compose.prod.yml` add up to ~3.1 GB of container limits (api 768M, worker 768M + concurrency 2, beat 256M, db 1G, redis 320M).
@@ -117,12 +129,19 @@ They are now env-overridable, **with the production values as defaults**. `.env.
 | `REDIS_MEM_LIMIT` | 128M | 320M |
 | `REDIS_MAXMEMORY` | 96mb | 256mb |
 
-Staging limits total ~1.9 GB, with 2 GB swap as a cushion for the one-off `alembic` container during a deploy. The API runs a single uvicorn process (no gunicorn workers to tune).
+Staging limits total ~1.9 GB, with 1 GB swap as a cushion for the one-off `alembic` container during a deploy. The API runs a single uvicorn process (no gunicorn workers to tune).
+
+### 7. Disk hygiene (done 2026-12-11)
+- journald capped: `/etc/systemd/journald.conf.d/99-workchop-size.conf` = `[Journal] SystemMaxUse=200M`, then `systemctl restart systemd-journald` (35.8 MB used).
+- Container logs: no daemon change needed. Every service in `docker-compose.prod.yml` (and the one-off `compose run` containers, which inherit the service) logs `json-file` with `max-size: 10m`, `max-file: 3`.
+- `apt-get clean` after installs.
+- Images: pre-pulled `postgis/postgis:15-3.4-alpine` and `redis:7-alpine` as `deploy`. The deploy action used to prune Workchop API images older than 72 h only, which keeps one image per deploy. On this disk that could fill up on a busy day, so it now keeps **only the running image and the one it replaced** (PR `fix/deploy-image-prune`). Manual rollbacks pull from GHCR, so they don't depend on a local copy.
 
 ## GitHub (done 2026-12-11)
 - Environment `staging`, deployment branches = custom policy `develop` only. **No `production` Environment.**
 - Secrets: `VPS_HOST`, `VPS_USERNAME` (`deploy`), `VPS_SSH_KEY`, `DEPLOY_PATH` (`/opt/workchop-staging`), `ENV_ENCRYPTION_KEY`. Variable: `APP_URL` = `https://staging-api.workchop.app`.
-- `develop` **not created yet**: creating it triggers CD (staging), so `.env.staging.enc` must be on `main` first, the disk must be grown and TLS must exist.
+- `develop` **created 2026-12-11** from `main` `1d293c1` (after #14 merged and TLS was in place). That push started the first CD (staging) run, `48798779353`.
+- Still to set: branch protections (`main`: linear history; `develop`: PR + `CI gate`, strict).
 
 ## Staging env file
 - `.env.staging.enc` is committed. The plaintext `.env.staging` and the key `.env.staging.key` (both gitignored, mode 600) live only in the lead's main checkout on the Mac.

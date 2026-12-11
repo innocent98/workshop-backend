@@ -313,11 +313,28 @@ runs:
             echo "Backup cron installed: daily at 02:00"
           fi
 
-          # Keep images from the last 72h so a manual rollback has them locally.
-          # WORKCHOP: scoped by label to OUR images only. The VPS is shared with other
-          # projects, and a bare `docker image prune -af` deletes every unused image on it.
-          docker image prune -af --filter "until=72h" \
-            --filter "label=org.opencontainers.image.source=https://github.com/innocent98/workshop-backend" || true
+          # WORKCHOP: keep only the API image now running and the one it replaced (what the
+          # automatic rollback above would use); delete every other Workchop API image. A time
+          # window (`until=72h`) kept one image per deploy, and a few deploys with dependency
+          # changes fill a small disk (staging has ~2 GB free). A manual rollback does not need a
+          # local copy: it `docker pull`s its tag from GHCR first.
+          # Scoped by label to OUR images only: the host may run other projects.
+          # Best effort: a failed clean-up must never fail a deploy that already succeeded.
+          prune_api_images() {
+            local label="org.opencontainers.image.source=https://github.com/innocent98/workshop-backend"
+            local keep="" ref id
+            for ref in "${IMAGE_REF}" "${PREVIOUS_IMAGE}"; do
+              if [ -n "${ref}" ]; then
+                keep="${keep} $(docker image inspect -f '{{.Id}}' "${ref}" 2>/dev/null || true)"
+              fi
+            done
+            for id in $(docker images -q --no-trunc --filter "label=${label}" | sort -u); do
+              case " ${keep} " in *" ${id} "*) continue ;; esac
+              docker rmi "${id}" >/dev/null 2>&1 && echo "    removed old image ${id}" || true
+            done
+            docker image prune -f --filter "label=${label}" >/dev/null 2>&1 || true
+          }
+          prune_api_images || true
 
     - name: Remove the decrypted .env from the runner
       if: always()

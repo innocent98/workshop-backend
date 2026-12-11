@@ -102,7 +102,7 @@ Everything below differs from the stock template; see `docs/sop/deploy-pipeline.
 | Live E2E | `tests/e2e` (marker `e2e`): both health routes, the services list (a real DB query), an anonymous request to a protected route, a login with an unknown account, and both webhook paths rejecting unsigned requests. Read-only: no users, bookings or payments are created and no provider key is needed. |
 | Rate-limit reset | The staging E2E step clears slowapi's `LIMITER*` keys (the template cleared `http_*`). |
 | Pre-migration snapshot | Production runs `scripts/backup_cron.sh` before `alembic upgrade head` when a database exists. |
-| Image prune | Scoped to images carrying this repo's `org.opencontainers.image.source` label; the VPS is shared, a bare `prune -a` would delete other projects' unused images. |
+| Image prune | Scoped to images carrying this repo's `org.opencontainers.image.source` label (the VPS may be shared; a bare `prune -a` would delete other projects' unused images). Keeps only the running image and the one it replaced; a manual rollback pulls its tag from GHCR. |
 | Trivy | Blocking (`exit-code: '1'`, `ignore-unfixed: true`) in `image-check`: any fixable HIGH/CRITICAL in the built image fails the PR. Unfixed findings are not reported; accepted ones are recorded in `docs/sop/dependency-security-bump.md`. |
 | Poetry | Pinned to 2.2.1, the version that generated `poetry.lock`. |
 | "Verified" needs CI | `mark-verified` waits (up to 30 min) for the `CI gate` check run on the same commit and refuses to tag the image if it is red or missing. Without this, a commit with failing tests could be deployed to staging, pass the 7 read-only smoke checks, be stamped verified and be fast-forwarded to production. |

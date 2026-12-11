@@ -21,12 +21,12 @@ from memory of those dashboards and can drift; the exact URLs/values come from t
 > (`13.50.236.104`, 2 vCPU / 1.9 GB). There is no production host and no `production` Environment yet;
 > every **[P]** item waits. Done for staging (the record is in `docs/deployment/STAGING_EC2_RUNBOOK.md`):
 > host packages, Docker, SSH hardening, ufw, fail2ban, the `deploy` user (docker group, no sudo) and its own
-> key, `/opt/workchop-staging` + FCM placeholder, the nginx site on HTTP, the `staging` Environment (`develop`
+> key, `/opt/workchop-staging` + FCM placeholder, the nginx site with TLS (Let's Encrypt, no e-mail registered, auto-renewing), the `staging` Environment (`develop`
 > only) with its five secrets and `APP_URL`, and `.env.staging.enc` with fresh generated secrets and the memory
-> sizing for a 2 GB host. **Still yours:** (1) grow the EBS volume to at least 20 GB (needed for swap and images);
-> (2) OK Let's Encrypt's terms (and an e-mail for expiry notices, optional) so certbot can run; (3) merge the
-> `chore/staging-env` PR; (4) your own test keys for Paystack, Dojah, Cloudinary and SMTP (registration
-> needs SMTP). After (1) to (3), `develop` is created and that push is the first staging deploy.
+> sizing for a 2 GB host; 1 GB swap, journald cap and the db/redis images on the 8 GB disk you are keeping. **Still yours:**
+> (1) ~~grow the disk~~ (decided 2026-12-11: keep the 8 GB t3.small disk); (2) ~~OK Let's Encrypt's terms~~ (accepted 2026-12-11, certificate issued); (3) ~~merge the
+> `chore/staging-env` PR~~ (merged as #14); (4) your own test keys for Paystack, Dojah, Cloudinary and SMTP (registration
+> needs SMTP). `develop` was created 2026-12-11 from `main` `1d293c1`; that push was the first staging deploy.
 
 ---
 
