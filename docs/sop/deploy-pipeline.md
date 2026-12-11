@@ -83,6 +83,8 @@ Paystack `POST /api/v1/payments/webhook`, Dojah `POST /api/v1/verification/webho
 
 ## Follow-ups
 
+- **Fixed (2026-12-11, `docs/sop/verified-tag-digest.md`):** the `mark-verified` retag wrapped the single-platform image in a new index (buildx `--prefer-index` defaults to true), so the verified tags had a different digest from the tested image; it now copies with `--prefer-index=false`, and the rollback proof tag must match the digest.
+
 - **Resolved (PR #12, `docs/sop/dependency-security-bump.md`):** the first image scan found fixable HIGH/CRITICAL CVEs in the Python dependencies and the base image's setuptools. They were fixed in `poetry.lock` and the Dockerfile, and Trivy in `image-check` is blocking again (`exit-code: '1'`, `ignore-unfixed: true`). Accepted unfixed findings (python-jose, ecdsa) are listed in that SOP.
 
 - Owner supplies VPS, DNS, secrets, provider keys, env encryption: `docs/deployment/OWNER-SETUP-CHECKLIST.md`.
