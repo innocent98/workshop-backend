@@ -50,7 +50,7 @@ Not verified: any container on the host (no image pulled: the disk is 8 GB), TLS
 - Host: re-running the runbook steps is safe; to undo the SSH drop-in, `rm /etc/ssh/sshd_config.d/00-workchop-hardening.conf && systemctl reload ssh`.
 
 ## Follow-ups (owner)
-1. Grow the EBS volume to ≥ 20 GB → then `growpart`/`resize2fs` and swap (runbook §1, §4).
+1. ~~Grow the EBS volume~~: the owner keeps the 8 GB disk (2026-12-11). Done instead: 1 GB swap, journald cap, db/redis pre-pulled (2.6 GB free), and the deploy keeps only the current and previous API image (PR `fix/deploy-image-prune`; runbook §1, §4, §7).
 2. OK Let's Encrypt's terms → certbot + `renew --dry-run` (runbook §5). Needed before the first deploy (the live E2E uses https).
 3. Merge this PR → create `develop` from `main` (first staging deploy) → protections (`main` linear history; `develop` PR + `CI gate`, strict).
 4. Test keys for Paystack, Dojah, Cloudinary, SMTP into `.env.staging` → re-encrypt → PR into `develop`.

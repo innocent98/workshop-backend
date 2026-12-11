@@ -16,10 +16,14 @@ Every step below is **idempotent** (safe to re-run). No secret appears in this f
 
 ## What was run (2026-12-11)
 
-### 1. Disk: **NOT DONE, blocked on the owner**
-- `lsblk` shows `nvme0n1` = **8 GB** (root partition 7 GB, filesystem 6.8 GB, 4.3 GB free after the packages).
-  That is too small for the API image, PostGIS, Redis, build layers and 2 GB swap. **Held: swap and every image pull.**
-- When the owner has grown the EBS volume to at least 20 GB (AWS console → Volumes → Modify; no reboot needed), resize online:
+### 1. Disk: 8 GB, kept as is (owner decision 2026-12-11: "make do with the t3.small")
+- `lsblk` shows `nvme0n1` = **8 GB** (root partition 7 GB, filesystem 6.8 GB). The disk is not growing for now, so swap is
+  1 GB (not 2), journald is capped and the deploy keeps only the current and previous API image (§4, §7).
+- Budget (`df -h /`): 4.3 GB free after the packages → 3.2 GB after 1 GB swap → **2.6 GB after pre-pulling
+  `postgis/postgis:15-3.4-alpine` (623 MB) and `redis:7-alpine` (59 MB)**. The API image (python:3.11-slim + deps,
+  estimated 0.5-0.7 GB) comes with the first deploy; that should leave about 1.9 GB, above the 1.5 GB floor.
+  Re-check `df -h /` after the first deploy.
+- If the volume is grown later (AWS console → Volumes → Modify; no reboot needed), resize online:
   ```bash
   sudo growpart /dev/nvme0n1 1
   sudo resize2fs /dev/nvme0n1p1
@@ -73,10 +77,10 @@ Note: on this host uid 1000 is `ubuntu`; inside the image uid 1000 is `appuser`,
 
 Proof: `ssh -i ~/.ssh/workchop_staging_deploy deploy@13.50.236.104 docker ps` prints the (empty) table.
 
-### 4. Swap: **NOT DONE, waits for the disk**
-After the resize (needs 2 GB free on top of the images):
+### 4. Swap: 1 GB (done 2026-12-11)
+1 GB because the disk stays at 8 GB (2 GB if the volume is ever grown):
 ```bash
-fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
 grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 echo 'vm.swappiness=10' > /etc/sysctl.d/99-swap.conf && sysctl -p /etc/sysctl.d/99-swap.conf
 ```
@@ -117,7 +121,13 @@ They are now env-overridable, **with the production values as defaults**. `.env.
 | `REDIS_MEM_LIMIT` | 128M | 320M |
 | `REDIS_MAXMEMORY` | 96mb | 256mb |
 
-Staging limits total ~1.9 GB, with 2 GB swap as a cushion for the one-off `alembic` container during a deploy. The API runs a single uvicorn process (no gunicorn workers to tune).
+Staging limits total ~1.9 GB, with 1 GB swap as a cushion for the one-off `alembic` container during a deploy. The API runs a single uvicorn process (no gunicorn workers to tune).
+
+### 7. Disk hygiene (done 2026-12-11)
+- journald capped: `/etc/systemd/journald.conf.d/99-workchop-size.conf` = `[Journal] SystemMaxUse=200M`, then `systemctl restart systemd-journald` (35.8 MB used).
+- Container logs: no daemon change needed. Every service in `docker-compose.prod.yml` (and the one-off `compose run` containers, which inherit the service) logs `json-file` with `max-size: 10m`, `max-file: 3`.
+- `apt-get clean` after installs.
+- Images: pre-pulled `postgis/postgis:15-3.4-alpine` and `redis:7-alpine` as `deploy`. The deploy action used to prune Workchop API images older than 72 h only, which keeps one image per deploy. On this disk that could fill up on a busy day, so it now keeps **only the running image and the one it replaced** (PR `fix/deploy-image-prune`). Manual rollbacks pull from GHCR, so they don't depend on a local copy.
 
 ## GitHub (done 2026-12-11)
 - Environment `staging`, deployment branches = custom policy `develop` only. **No `production` Environment.**
