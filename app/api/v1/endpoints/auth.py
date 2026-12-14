@@ -21,7 +21,6 @@ from fastapi import (
 )
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
-from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_optional_user_id
@@ -428,9 +427,10 @@ async def forgot_password_send_code(
     response_model=ForgotPasswordVerifyCodeResponse,
     summary="Step 2: Verify Password Reset Code",
 )
+@limiter.limit("10/10minutes")
 def forgot_password_verify_code(
-    request: ForgotPasswordVerifyCodeRequest,
-    http_request: Request,
+    body: ForgotPasswordVerifyCodeRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """
@@ -440,9 +440,8 @@ def forgot_password_verify_code(
     """
     reset_token = AuthService.verify_password_reset_code(
         db=db,
-        email=request.email,
-        code=request.code,
-        client_ip=get_remote_address(http_request),
+        email=body.email,
+        code=body.code,
     )
 
     return ForgotPasswordVerifyCodeResponse(

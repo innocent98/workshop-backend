@@ -148,7 +148,9 @@ The password can be set or changed until the email is verified. After that, re-s
 **Error Responses:**
 - **400** - `Invalid OTP code` or `OTP has expired`
 - **400** - `This registration step is no longer available. Please sign in to continue.` (the sign-up is finished, the account is unknown or inactive, or the step does not fit its current state)
-- **429** - `Too many incorrect attempts. Please try again in a few minutes.` (5 per account per 15 minutes)
+- **429** - rate limit (5 requests per 10 minutes per client)
+
+A code takes 5 guesses. After that it answers `Invalid OTP code`; send a new one.
 
 ---
 
@@ -444,7 +446,9 @@ None (empty body)
 
 **Error Responses:**
 - **400** - `Invalid reset code` or `Reset code has expired` (an unknown email also gets `Invalid reset code`)
-- **429** - `Too many incorrect attempts. Please try again in a few minutes.`
+- **429** - `Too many password reset attempts. Please wait before requesting another password reset code.` (in `message`; 10 requests per 10 minutes per client)
+
+A code takes 5 guesses. After that it answers `Invalid reset code`; request a new one.
 
 ---
 

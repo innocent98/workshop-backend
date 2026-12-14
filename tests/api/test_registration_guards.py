@@ -8,10 +8,11 @@ import uuid
 import pytest
 
 from app.api.v1.endpoints import auth as auth_endpoints
+from app.core import attempt_limit
 from app.core.rate_limit import limiter
 from app.core.security import create_access_token, get_password_hash, verify_password
 from app.core.token_blacklist import redis_client
-from app.db.models.otp import OTP, OTPType
+from app.db.models.otp import OTP
 from app.db.models.service import UserService
 from app.db.models.user import User, UserType
 from tests.factories import make_service, make_user
@@ -423,14 +424,17 @@ def test_email_mismatch_looks_like_any_other_refusal(client, db, mail):
     assert mail == []
 
 
-def test_sign_up_code_guesses_are_limited_per_account(client, db, mail):
+def test_sign_up_code_guesses_are_capped_per_code(client, db, mail):
     user_id = personal_info(client)
     assert send_otp(client, user_id).status_code == 200
     code = mail[-1]["code"]
     for _ in range(5):
         assert verify_otp(client, user_id, wrong(code)).status_code == 400
-    assert verify_otp(client, user_id, code).status_code == 429
+    assert verify_otp(client, user_id, code).status_code == 400
     assert load(db, user_id).is_email_verified is False
+    # A new code starts a new budget.
+    assert send_otp(client, user_id).status_code == 200
+    assert verify_otp(client, user_id, mail[-1]["code"]).status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -467,35 +471,58 @@ def test_password_recovery_sequence(client, db, mail):
     assert verify_password(OTHER_PW, load(db, user.id).hashed_password)
 
 
-def _call_from(monkeypatch, ip):
-    monkeypatch.setattr(auth_endpoints, "get_remote_address", lambda request: ip)
-
-
-def test_reset_code_guesses_are_limited_per_client(client, db, mail, monkeypatch):
+def test_guessing_one_reset_code_stays_capped(client, db, mail):
     user = account(db)
     _request_reset(client, user.email)
     code = mail[-1]["code"]
     for _ in range(5):
         assert _check_code(client, user.email, wrong(code)).status_code == 400
-    assert _check_code(client, user.email, code).status_code == 429
-    # A fresh code does not reset the counter.
+    for _ in range(3):
+        assert _check_code(client, user.email, code).status_code == 400
+    assert db.query(OTP).filter(OTP.user_id == user.id, OTP.is_used).count() == 0
+
+
+def test_a_new_reset_code_works_after_the_old_one_is_used_up(client, db, mail):
+    user = account(db)
     _request_reset(client, user.email)
-    assert _check_code(client, user.email, mail[-1]["code"]).status_code == 429
-    # Another client is not locked out by the first one.
-    _call_from(monkeypatch, "203.0.113.9")
+    for _ in range(40):  # someone else spends far more than the budget
+        assert _check_code(client, user.email, wrong(mail[-1]["code"])).status_code == 400
+    _request_reset(client, user.email)
     assert _check_code(client, user.email, mail[-1]["code"]).status_code == 200
 
 
-def test_reset_code_guesses_are_capped_per_email_across_clients(client, db, mail, monkeypatch):
+def test_reset_code_answers_match_for_unregistered_addresses(client, db, mail):
     user = account(db)
     _request_reset(client, user.email)
-    code = mail[-1]["code"]
-    for n in range(30):
-        _call_from(monkeypatch, f"198.51.100.{n // 5}")
-        assert _check_code(client, user.email, wrong(code)).status_code == 400
-    _call_from(monkeypatch, "203.0.113.9")
-    assert _check_code(client, user.email, code).status_code == 429
-    assert db.query(OTP).filter(OTP.otp_type == OTPType.PASSWORD_RESET, OTP.is_used).count() == 0
+    guess = wrong(mail[-1]["code"])
+
+    def answers(email):
+        replies = [_check_code(client, email, guess) for _ in range(8)]
+        return [(res.status_code, res.json()) for res in replies]
+
+    assert answers(user.email) == answers("nobody@example.com")
+
+
+def test_code_checks_refuse_alike_when_attempts_cannot_be_counted(client, db, mail, monkeypatch):
+    user = account(db)
+    _request_reset(client, user.email)
+    monkeypatch.setattr(attempt_limit, "redis_client", None)
+    known = _check_code(client, user.email, mail[-1]["code"])
+    unknown = _check_code(client, "nobody@example.com", "123456")
+    assert known.status_code == unknown.status_code == 503
+    assert known.json() == unknown.json()
+
+
+def test_reset_code_checks_are_limited_per_client(client, db):
+    limiter.enabled = True
+    limiter.reset()
+    try:
+        for n in range(10):
+            res = _check_code(client, f"nobody{n}@example.com", "123456")
+            assert res.status_code == 400, res.text
+        assert _check_code(client, "another@example.com", "123456").status_code == 429
+    finally:
+        limiter.reset()
 
 
 def test_recovery_does_not_reveal_whether_an_email_is_registered(client, db):

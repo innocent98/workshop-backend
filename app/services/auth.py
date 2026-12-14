@@ -44,29 +44,31 @@ UNKNOWN_SERVICE = "One or more selected services are not recognised. Please refr
 PASSWORD_RETRY_SCOPE = "register_password"
 SIGN_UP_CODE_SCOPE = "register_otp"
 RESET_CODE_SCOPE = "reset_code"
-RESET_CODE_EMAIL_SCOPE = "reset_code_email"
-# Higher than the per-client limit, so that one client cannot use up an address's budget.
-RESET_CODE_EMAIL_MAX = 30
 
 
 def _step_unavailable() -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=STEP_UNAVAILABLE)
 
 
-def _count_attempt(scope: str, key: str, limit: int = attempt_limit.DEFAULT_MAX) -> None:
-    """Count one guess before checking it: 429 when used up, 503 if it cannot be counted."""
+def _take_attempt(scope: str, key: str) -> bool:
+    """Count one guess before checking it. False when used up; 503 if it cannot be counted."""
     try:
-        allowed = attempt_limit.begin_attempt(scope, key, limit, fail_closed=True)
+        return attempt_limit.begin_attempt(scope, key, fail_closed=True)
     except attempt_limit.LimiterUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="This action is temporarily unavailable. Please try again in a few minutes.",
         )
-    if not allowed:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many incorrect attempts. Please try again in a few minutes.",
-        )
+
+
+def _live_code(db: Session, user_id: UUID, otp_type: OTPType) -> Optional[OTP]:
+    """The newest unused code of this type (sending a code retires the earlier ones)."""
+    return (
+        db.query(OTP)
+        .filter(OTP.user_id == user_id, OTP.otp_type == otp_type, OTP.is_used.is_(False))
+        .order_by(OTP.created_at.desc(), OTP.id.desc())
+        .first()
+    )
 
 
 class AuthService:
@@ -149,7 +151,11 @@ class AuthService:
             # password already on file succeeds without writing anything.
             if not user.hashed_password:
                 raise _step_unavailable()
-            _count_attempt(PASSWORD_RETRY_SCOPE, str(user.id))
+            if not _take_attempt(PASSWORD_RETRY_SCOPE, str(user.id)):
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Too many incorrect attempts. Please try again in a few minutes.",
+                )
             if not verify_password(password, user.hashed_password):
                 raise _step_unavailable()
             attempt_limit.release_attempt(PASSWORD_RETRY_SCOPE, str(user.id))
@@ -231,22 +237,14 @@ class AuthService:
         Step 3b: Verify OTP code.
         """
         user = AuthService._registering_user(db, user_id)
-        uuid_id = user.id
-        _count_attempt(SIGN_UP_CODE_SCOPE, str(uuid_id))
+        otp = _live_code(db, user.id, OTPType.PHONE_VERIFICATION)
 
-        # Find the OTP
-        otp = (
-            db.query(OTP)
-            .filter(
-                OTP.user_id == uuid_id,
-                OTP.otp_code == otp_code,
-                OTP.otp_type == OTPType.PHONE_VERIFICATION,
-                OTP.is_used == False,
-            )
-            .first()
-        )
-
-        if not otp:
+        # Guesses are counted against the code itself, so asking for a new one starts afresh.
+        if (
+            not otp
+            or not _take_attempt(SIGN_UP_CODE_SCOPE, str(otp.id))
+            or otp.otp_code != otp_code
+        ):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OTP code")
 
         # Check if OTP is expired
@@ -270,7 +268,6 @@ class AuthService:
 
         db.commit()
         db.refresh(user)
-        attempt_limit.clear(SIGN_UP_CODE_SCOPE, str(user.id))
 
         log.info(f"OTP verified for user: {user.email}")
         return user
@@ -504,33 +501,20 @@ class AuthService:
         db: Session,
         email: str,
         code: str,
-        client_ip: str,
     ) -> str:
         """
         Step 2 of password recovery: Verify reset code.
         Returns reset token if valid.
         """
-        # Counted whether or not the email is registered, so the answer is the same for both.
-        client_key = f"{email.lower()}|{client_ip}"
-        _count_attempt(RESET_CODE_SCOPE, client_key)
-        _count_attempt(RESET_CODE_EMAIL_SCOPE, email.lower(), RESET_CODE_EMAIL_MAX)
         user = db.query(User).filter(User.email == email.lower()).first()
+        otp = _live_code(db, user.id, OTPType.PASSWORD_RESET) if user else None
 
-        # Find the OTP
-        otp = None
-        if user:
-            otp = (
-                db.query(OTP)
-                .filter(
-                    OTP.user_id == user.id,
-                    OTP.otp_code == code,
-                    OTP.otp_type == OTPType.PASSWORD_RESET,
-                    OTP.is_used == False,
-                )
-                .first()
-            )
+        # Guesses are counted against the code itself, so asking for a new one starts afresh.
+        # An address without a code is counted too and every miss gets the same answer.
+        budget_key = str(otp.id) if otp else f"none:{email.lower()}"
+        allowed = _take_attempt(RESET_CODE_SCOPE, budget_key)
 
-        if not otp:
+        if not otp or not allowed or otp.otp_code != code:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset code"
             )
@@ -556,8 +540,6 @@ class AuthService:
 
         db.add(token_obj)
         db.commit()
-        attempt_limit.clear(RESET_CODE_SCOPE, client_key)
-        attempt_limit.clear(RESET_CODE_EMAIL_SCOPE, email.lower())
 
         log.info(f"Password reset code verified for user: {user.email}")
         return reset_token

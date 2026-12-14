@@ -17,9 +17,8 @@ should have a per-account limit.
 | `register/services`, `register/profile` | Verified email; a Google account must also send its own bearer token. |
 | `register/profile` response | Email and phone are masked unless the caller presents the account's token. |
 | `register/services`, `PUT /me/services` | An unknown service name rejects the request and keeps the current selection. |
-| `register/verify-otp` | 5 attempts per account per 15 minutes. |
-| `forgot-password/verify-code` | Per 15 minutes: 5 attempts per email and client, 30 per email. |
-| Both code checks | 503 if Redis cannot count the attempt. |
+| `register/verify-otp`, `forgot-password/verify-code` | 5 guesses per code; a new code starts afresh. A used-up code gets the same answer as a wrong one. 503 if Redis cannot count the guess. |
+| `forgot-password/verify-code` | Also 10 requests per client per 10 minutes, on the same limiter and client IP as login. |
 | `resend-otp` (verification type) | Sends nothing for a finished or inactive account, with the usual success answer. |
 | `forgot-password/verify-code`, `reset` | Unknown email gets the same answer as a wrong code or token. |
 | `/auth/google` | Needs a verified email claim. Linking an account whose email was never verified marks it verified and drops its password. |
