@@ -4,7 +4,7 @@
     "path": "/auth/me/email/change-request",
     "body": {
       "new_email": "Customer@example.com",
-      "password": "Placeholder-pw-1"
+      "password": "<password redacted>"
     }
   },
   "status": 400,

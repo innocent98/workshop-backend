@@ -205,12 +205,19 @@ def _end_sessions(db: Session, user: User) -> None:
     )
 
 
-def _hold_user(db: Session, user_id: UUID) -> None:
+def _hold_user(db: Session, user_id: UUID, email: str) -> bool:
     """
     Take the user row before any of its codes, the order an email change uses. Call this before
-    replacing codes; the lock is the one the new row would take anyway.
+    replacing codes; the lock is the one the new row would take anyway. False if the account has
+    left ``email`` since it was looked up, so no code must be sent there.
     """
-    db.query(User.id).filter(User.id == user_id).with_for_update(read=True, key_share=True).one()
+    held = (
+        db.query(User.id)
+        .filter(User.id == user_id, User.email == email.lower())
+        .with_for_update(read=True, key_share=True)
+        .first()
+    )
+    return held is not None
 
 
 def _store_email_change_code(
@@ -643,7 +650,8 @@ class AuthService:
             log.warning(f"Password reset requested for non-existent email: {email}")
             return True
 
-        _hold_user(db, user.id)
+        if not _hold_user(db, user.id, email):
+            return True  # answer as for an unknown address
         # Invalidate any existing unused OTPs
         db.query(OTP).filter(
             OTP.user_id == user.id, OTP.otp_type == OTPType.PASSWORD_RESET, OTP.is_used == False
@@ -887,7 +895,8 @@ class AuthService:
         if otp_type_enum == OTPType.PHONE_VERIFICATION and not sign_up_open:
             return True  # nothing to verify; answer as for an unknown address
 
-        _hold_user(db, user.id)
+        if not _hold_user(db, user.id, email):
+            return True  # answer as for an unknown address
         # Invalidate any existing unused OTPs
         db.query(OTP).filter(
             OTP.user_id == user.id, OTP.otp_type == otp_type_enum, OTP.is_used == False

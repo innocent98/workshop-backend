@@ -34,6 +34,8 @@ def redacted(data):
     if not isinstance(data, dict):
         return data
     hidden = {"token": "<jwt redacted>", "reset_token": "<reset token redacted>"}
+    for field in ("password", "current_password", "new_password", "confirm_password"):
+        hidden[field] = "<password redacted>"
     return {key: hidden.get(key, value) for key, value in data.items()}
 
 

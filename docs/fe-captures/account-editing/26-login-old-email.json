@@ -4,7 +4,7 @@
     "path": "/auth/login",
     "body": {
       "email": "customer@example.com",
-      "password": "Placeholder-pw-1"
+      "password": "<password redacted>"
     }
   },
   "status": 401,

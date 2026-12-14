@@ -3,7 +3,8 @@
 Every body and status below is copied from a real response of the running app. The captures are in
 `docs/fe-captures/account-editing/` (`capture_server.py` runs the app, `capture.py` walks it). Two
 things were stand-ins: **outgoing mail** (the SMTP send is recorded, not sent) and **Google token
-verification**. IDs, emails and phone numbers are fake demo data. All paths are under `/api/v1`.
+verification**. IDs, emails and phone numbers are fake demo data;
+tokens and passwords are replaced by `<... redacted>` markers. All paths are under `/api/v1`.
 
 ## What this covers
 
@@ -35,7 +36,7 @@ Update:
 {"full_name": "  Ada Obi  ", "phone_number": "+234 803 123 4567", "bio": "Hello"}
 // response
 {
-  "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
+  "id": "7d9ce877-7364-40c4-9385-5a8444f664d0",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -46,7 +47,7 @@ Update:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:42:19.897999Z"
+  "created_at": "2026-12-14T18:59:31.845818Z"
 }
 ```
 
@@ -59,7 +60,7 @@ Clearing the bio:
 {"bio": ""}
 // response
 {
-  "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
+  "id": "7d9ce877-7364-40c4-9385-5a8444f664d0",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -70,7 +71,7 @@ Clearing the bio:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:42:19.897999Z"
+  "created_at": "2026-12-14T18:59:31.845818Z"
 }
 ```
 
@@ -83,7 +84,7 @@ Clearing the bio:
 {"email": "x@example.com"}
 // response
 {
-  "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
+  "id": "7d9ce877-7364-40c4-9385-5a8444f664d0",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -94,7 +95,7 @@ Clearing the bio:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:42:19.897999Z"
+  "created_at": "2026-12-14T18:59:31.845818Z"
 }
 ```
 
@@ -108,7 +109,7 @@ may be `null`, meaning no limit):
 {"full_name": "Chidi Eze", "phone_number": "08031234568", "bio": "Plumber"}
 // response
 {
-  "id": "0d6762b5-f9ee-48cc-b01a-0e514410ed60",
+  "id": "79ce8e29-55fc-4bef-8903-1d93b8ab2d00",
   "full_name": "Chidi Eze",
   "email": "artisan@example.com",
   "phone_number": "08031234568",
@@ -130,7 +131,7 @@ may be `null`, meaning no limit):
   "total_jobs_completed": 0,
   "response_time_avg_minutes": null,
   "acceptance_rate": 0.0,
-  "created_at": "2026-12-14T18:42:19.924136Z"
+  "created_at": "2026-12-14T18:59:31.873022Z"
 }
 ```
 
@@ -192,7 +193,7 @@ number on that account. Sending the unchanged placeholder back is accepted.
 
 ```json
 {
-  "id": "342fb90a-baba-4fae-88bb-fade6cde0be9",
+  "id": "0c7d80fb-1190-4f8a-96f8-1b584161fc7c",
   "full_name": "Google User",
   "email": "googler@example.com",
   "phone_number": "g0123456789",
@@ -203,7 +204,7 @@ number on that account. Sending the unchanged placeholder back is accepted.
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:42:20.518562Z"
+  "created_at": "2026-12-14T18:59:32.526844Z"
 }
 ```
 
@@ -244,7 +245,7 @@ phone and bio stay editable.
 {"full_name": "Checked Artisan", "bio": "Electrician"}
 // response
 {
-  "id": "f1b6ebfb-5dbc-4045-9455-d47d34e6a956",
+  "id": "60685cdd-93ad-43c8-a4fb-a88e95b34dd0",
   "full_name": "Checked Artisan",
   "email": "checked@example.com",
   "phone_number": "+2348000000008",
@@ -266,7 +267,7 @@ phone and bio stay editable.
   "total_jobs_completed": 0,
   "response_time_avg_minutes": null,
   "acceptance_rate": 0.0,
-  "created_at": "2026-12-14T18:42:21.708631Z"
+  "created_at": "2026-12-14T18:59:33.775505Z"
 }
 ```
 
@@ -291,7 +292,7 @@ phone and bio stay editable.
 
 ```json
 // request
-{"new_email": "New@Example.com", "password": "Placeholder-pw-1"}
+{"new_email": "New@Example.com", "password": "<password redacted>"}
 // response
 {
   "success": true,
@@ -392,7 +393,7 @@ Refusals:
 
 ```json
 // request
-{"new_email": "new@example.com", "password": "not-my-password"}
+{"new_email": "new@example.com", "password": "<password redacted>"}
 // response
 {
   "detail": {
@@ -406,7 +407,7 @@ Refusals:
 
 ```json
 // request
-{"new_email": "Customer@example.com", "password": "Placeholder-pw-1"}
+{"new_email": "Customer@example.com", "password": "<password redacted>"}
 // response
 {
   "detail": {
@@ -420,7 +421,7 @@ Refusals:
 
 ```json
 // request
-{"new_email": "taken@example.com", "password": "Placeholder-pw-1"}
+{"new_email": "taken@example.com", "password": "<password redacted>"}
 // response
 {
   "detail": {
@@ -434,7 +435,7 @@ Refusals:
 
 ```json
 // request
-{"new_email": "nope", "password": "Placeholder-pw-1"}
+{"new_email": "nope", "password": "<password redacted>"}
 // response
 {
   "detail": [
@@ -458,7 +459,7 @@ Refusals:
 
 ```json
 // request
-{"new_email": "a2@example.com", "password": "Placeholder-pw-1"}
+{"new_email": "a2@example.com", "password": "<password redacted>"}
 // response
 {
   "detail": {
@@ -472,7 +473,7 @@ Refusals:
 
 ```json
 // request
-{"new_email": "u2@example.com", "password": "Placeholder-pw-1"}
+{"new_email": "u2@example.com", "password": "<password redacted>"}
 // response
 {
   "detail": {
@@ -486,7 +487,7 @@ Refusals:
 
 ```json
 // request
-{"new_email": "new@example.com", "password": "Placeholder-pw-1"}
+{"new_email": "new@example.com", "password": "<password redacted>"}
 // response
 {
   "detail": {
@@ -502,7 +503,7 @@ Limits. **Three different 429 shapes**:
 
 ```json
 // request
-{"new_email": "spare.new@example.com", "password": "Placeholder-pw-1"}
+{"new_email": "spare.new@example.com", "password": "<password redacted>"}
 // response
 {
   "detail": "Too many codes requested. Please try again later."
@@ -513,7 +514,7 @@ Limits. **Three different 429 shapes**:
 
 ```json
 // request
-{"new_email": "spare.other@example.com", "password": "not-my-password"}
+{"new_email": "spare.other@example.com", "password": "<password redacted>"}
 // response
 {
   "detail": {
@@ -542,14 +543,14 @@ Limits. **Three different 429 shapes**:
 
 ```json
 // request
-{"code": "216038"}
+{"code": "214734"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
+    "id": "7d9ce877-7364-40c4-9385-5a8444f664d0",
     "full_name": "Ada Obi",
     "email": "new@example.com",
     "phone_number": "+234 803 123 4567",
@@ -567,14 +568,14 @@ Google-only account keeps its Google sign-in:
 
 ```json
 // request
-{"code": "834817"}
+{"code": "997036"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "342fb90a-baba-4fae-88bb-fade6cde0be9",
+    "id": "0c7d80fb-1190-4f8a-96f8-1b584161fc7c",
     "full_name": "Google User",
     "email": "googler.new@example.com",
     "phone_number": "g0123456789",
@@ -592,14 +593,14 @@ An account with a password that also had Google sign-in linked loses the link:
 
 ```json
 // request
-{"code": "097374"}
+{"code": "254643"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "50d682ca-3384-4787-8c52-555a83444524",
+    "id": "8850cff5-4fc2-4396-872e-77ac7ecade07",
     "full_name": "Linked User",
     "email": "linked.new@example.com",
     "phone_number": "+2348000000004",
@@ -655,7 +656,7 @@ Refusals:
 
 ```json
 // request
-{"code": "035290"}
+{"code": "590605"}
 // response
 {
   "detail": {
@@ -687,7 +688,7 @@ working and every further try answers `invalid_code`.
 
 ```json
 {
-  "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
+  "id": "7d9ce877-7364-40c4-9385-5a8444f664d0",
   "full_name": "Ada Obi",
   "email": "new@example.com",
   "phone_number": "+234 803 123 4567",
@@ -698,7 +699,7 @@ working and every further try answers `invalid_code`.
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:42:19.897999Z"
+  "created_at": "2026-12-14T18:59:31.845818Z"
 }
 ```
 
@@ -721,7 +722,7 @@ Login afterwards:
 
 ```json
 // request
-{"email": "customer@example.com", "password": "Placeholder-pw-1"}
+{"email": "customer@example.com", "password": "<password redacted>"}
 // response
 {
   "detail": "Invalid email or password"
@@ -732,14 +733,14 @@ Login afterwards:
 
 ```json
 // request
-{"email": "new@example.com", "password": "Placeholder-pw-1"}
+{"email": "new@example.com", "password": "<password redacted>"}
 // response
 {
   "success": true,
   "message": "Login successful",
   "token": "<jwt redacted>",
   "user": {
-    "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
+    "id": "7d9ce877-7364-40c4-9385-5a8444f664d0",
     "full_name": "Ada Obi",
     "email": "new@example.com",
     "phone_number": "+234 803 123 4567",
@@ -781,7 +782,7 @@ changes their password in the middle of "forgot password" starts that again.
 
 ```json
 // request
-{"current_password": "not-it-1", "new_password": "Placeholder-pw-2", "confirm_password": "Placeholder-pw-2"}
+{"current_password": "<password redacted>", "new_password": "<password redacted>", "confirm_password": "<password redacted>"}
 // response
 {
   "detail": "Current password is incorrect"
@@ -792,7 +793,7 @@ changes their password in the middle of "forgot password" starts that again.
 
 ```json
 // request
-{"current_password": "Placeholder-pw-1", "new_password": "Placeholder-pw-2", "confirm_password": "Placeholder-pw-2"}
+{"current_password": "<password redacted>", "new_password": "<password redacted>", "confirm_password": "<password redacted>"}
 // response
 {
   "success": true,
@@ -821,7 +822,7 @@ changes their password in the middle of "forgot password" starts that again.
 
 ```json
 {
-  "id": "3db578f7-7a5e-4aa2-9028-cd5cb5bf9404",
+  "id": "652ca20f-86d6-4f39-929a-0ac46c47d5ce",
   "full_name": "Keeper User",
   "email": "keeper@example.com",
   "phone_number": "+2348000000009",
@@ -832,7 +833,7 @@ changes their password in the middle of "forgot password" starts that again.
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:42:22.071355Z"
+  "created_at": "2026-12-14T18:59:34.103677Z"
 }
 ```
 
@@ -854,7 +855,7 @@ Forgot password:
 
 ```json
 // request
-{"email": "keeper@example.com", "code": "309505"}
+{"email": "keeper@example.com", "code": "411917"}
 // response
 {
   "success": true,
@@ -867,7 +868,7 @@ Forgot password:
 
 ```json
 // request
-{"email": "keeper@example.com", "reset_token": "<reset token redacted>", "new_password": "Placeholder-pw-3", "confirm_password": "Placeholder-pw-3"}
+{"email": "keeper@example.com", "reset_token": "<reset token redacted>", "new_password": "<password redacted>", "confirm_password": "<password redacted>"}
 // response
 {
   "success": true,

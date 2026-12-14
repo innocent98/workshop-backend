@@ -4,7 +4,7 @@
     "path": "/auth/login",
     "body": {
       "email": "new@example.com",
-      "password": "Placeholder-pw-1"
+      "password": "<password redacted>"
     }
   },
   "status": 200,
@@ -13,7 +13,7 @@
     "message": "Login successful",
     "token": "<jwt redacted>",
     "user": {
-      "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
+      "id": "7d9ce877-7364-40c4-9385-5a8444f664d0",
       "full_name": "Ada Obi",
       "email": "new@example.com",
       "phone_number": "+234 803 123 4567",

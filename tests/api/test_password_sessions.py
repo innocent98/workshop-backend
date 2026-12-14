@@ -274,3 +274,38 @@ def test_requesting_a_code_waits_before_touching_old_ones(client, db, monkeypatc
     thread.join(timeout=10)
 
     assert results[0].status_code == 200, results[0].text
+
+
+@pytest.mark.parametrize(
+    "route,extra",
+    [("forgot-password/send-code", {}), ("resend-otp", {"type": "password_reset"})],
+    ids=["send-code", "resend"],
+)
+def test_no_code_goes_to_an_address_the_account_just_left(client, db, monkeypatch, route, extra):
+    mail = []
+
+    async def sent(email, code, purpose="verification"):
+        mail.append(email)
+        return True
+
+    monkeypatch.setattr("app.services.auth.send_otp_email", sent)
+    user = account(db)
+    user_id, email, results = user.id, user.email, []
+
+    with engine.connect() as change:
+        with change.begin():
+            change.execute(
+                text("UPDATE users SET email = 'moved@example.com' WHERE id = :u"), {"u": user_id}
+            )
+            thread = threading.Thread(
+                target=lambda: results.append(
+                    client.post(f"{BASE}/{route}", json={"email": email, **extra})
+                )
+            )
+            thread.start()
+            wait_for_a_lock_waiter()
+    thread.join(timeout=10)
+
+    assert results[0].status_code == 200, results[0].text
+    assert not mail
+    assert db.query(OTP).filter_by(user_id=user_id).count() == 0
