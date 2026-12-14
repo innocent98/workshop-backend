@@ -4,11 +4,16 @@ Pydantic schemas for User Profiles (Customer and Artisan).
 
 from datetime import datetime
 from decimal import Decimal
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.db.models.artisan_profile import AvailabilityStatus
+
+# Editable identity fields, shared by the customer and artisan updates.
+FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=255)]
+PhoneNumber = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=20)]
+Bio = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 
 
 class CustomerLocationInput(BaseModel):
@@ -43,9 +48,9 @@ class CustomerProfileResponse(BaseModel):
 class CustomerProfileUpdate(BaseModel):
     """Schema for updating customer profile"""
 
-    full_name: Optional[str] = Field(None, min_length=1, max_length=255)
-    phone_number: Optional[str] = Field(None, min_length=10, max_length=20)
-    bio: Optional[str] = Field(None, max_length=1000)
+    full_name: Optional[FullName] = None
+    phone_number: Optional[PhoneNumber] = None
+    bio: Optional[Bio] = None
     location: Optional[CustomerLocationInput] = None
     location_address: Optional[str] = Field(None, max_length=500)
 
@@ -79,9 +84,9 @@ class ArtisanProfileCreate(ArtisanProfileBase):
 class ArtisanProfileUpdate(BaseModel):
     """Schema for updating artisan profile"""
 
-    full_name: Optional[str] = Field(None, min_length=1, max_length=255)
-    phone_number: Optional[str] = Field(None, min_length=10, max_length=20)
-    bio: Optional[str] = Field(None, max_length=1000)
+    full_name: Optional[FullName] = None
+    phone_number: Optional[PhoneNumber] = None
+    bio: Optional[Bio] = None
     location: Optional[LocationInput] = None
     location_address: Optional[str] = Field(None, max_length=500)
     # An explicit null removes the limit; leaving the key out changes nothing.

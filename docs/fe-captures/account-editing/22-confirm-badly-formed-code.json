@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-confirm",
+    "body": {
+      "code": "12"
+    }
+  },
+  "status": 422,
+  "response": {
+    "detail": [
+      {
+        "type": "string_too_short",
+        "loc": [
+          "body",
+          "code"
+        ],
+        "msg": "String should have at least 6 characters",
+        "input": "12",
+        "ctx": {
+          "min_length": 6
+        }
+      }
+    ]
+  }
+}

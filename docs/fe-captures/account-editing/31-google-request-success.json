@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "googler.new@example.com",
+      "google_token": "fresh"
+    }
+  },
+  "status": 200,
+  "response": {
+    "success": true,
+    "message": "We sent a 6-digit code to your new email address.",
+    "new_email": "googler.new@example.com",
+    "expires_in_seconds": 600,
+    "retry_after": 60
+  },
+  "note": "Firebase verification STUBBED (not verified live against Firebase)"
+}

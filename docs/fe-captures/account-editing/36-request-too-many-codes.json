@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "spare.new@example.com",
+      "password": "<password redacted>"
+    }
+  },
+  "status": 429,
+  "response": {
+    "detail": "Too many codes requested. Please try again later."
+  },
+  "note": "per-account code budget"
+}

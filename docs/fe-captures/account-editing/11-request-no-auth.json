@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "new@example.com"
+    }
+  },
+  "status": 403,
+  "response": {
+    "detail": "Not authenticated"
+  }
+}

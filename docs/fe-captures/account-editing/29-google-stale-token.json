@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "googler.new@example.com",
+      "google_token": "stale"
+    }
+  },
+  "status": 403,
+  "response": {
+    "detail": {
+      "code": "reauth_required",
+      "message": "Sign in with Google again to change your email."
+    }
+  },
+  "note": "Firebase verification STUBBED (not verified live against Firebase)"
+}

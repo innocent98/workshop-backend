@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "nope",
+      "password": "<password redacted>"
+    }
+  },
+  "status": 422,
+  "response": {
+    "detail": [
+      {
+        "type": "value_error",
+        "loc": [
+          "body",
+          "new_email"
+        ],
+        "msg": "value is not a valid email address: An email address must have an @-sign.",
+        "input": "nope",
+        "ctx": {
+          "reason": "An email address must have an @-sign."
+        }
+      }
+    ]
+  }
+}

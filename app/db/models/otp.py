@@ -16,11 +16,12 @@ class OTPType(str, enum.Enum):
 
     PHONE_VERIFICATION = "phone_verification"
     PASSWORD_RESET = "password_reset"
+    EMAIL_CHANGE = "email_change"
 
 
 class OTP(Base):
     """
-    OTP model for email verification and password reset.
+    OTP model for email verification, password reset and email change.
     OTP codes are 6 digits and expire after 10 minutes.
     """
 
@@ -35,6 +36,8 @@ class OTP(Base):
         SQLEnum(OTPType, values_callable=lambda x: [e.value for e in x]), nullable=False
     )
     is_used = Column(Boolean, default=False, nullable=False)
+    # The new address an EMAIL_CHANGE code was sent to; null for the other types.
+    target_email = Column(String(255), nullable=True)
 
     # OTP expires after 10 minutes as per documentation
     expires_at = Column(DateTime(timezone=True), nullable=False)

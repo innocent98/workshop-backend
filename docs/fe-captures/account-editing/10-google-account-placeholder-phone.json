@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/profiles/customers/me",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "id": "0c7d80fb-1190-4f8a-96f8-1b584161fc7c",
+    "full_name": "Google User",
+    "email": "googler@example.com",
+    "phone_number": "g0123456789",
+    "profile_picture_url": null,
+    "bio": null,
+    "location_address": null,
+    "location_latitude": null,
+    "location_longitude": null,
+    "is_email_verified": true,
+    "is_active": true,
+    "created_at": "2026-12-14T18:59:32.526844Z"
+  },
+  "note": "Google accounts hold a generated phone_number until the user adds one"
+}

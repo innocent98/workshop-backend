@@ -20,6 +20,11 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return encoded_jwt
 
 
+def create_session_token(user) -> str:
+    """Sign-in token for ``user``, bound to its current ``token_version``."""
+    return create_access_token(data={"sub": str(user.id), "ver": user.token_version})
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
 

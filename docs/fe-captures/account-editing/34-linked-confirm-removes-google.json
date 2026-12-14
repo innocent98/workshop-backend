@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-confirm",
+    "body": {
+      "code": "254643"
+    }
+  },
+  "status": 200,
+  "response": {
+    "success": true,
+    "message": "Your email address has been changed.",
+    "token": "<jwt redacted>",
+    "user": {
+      "id": "8850cff5-4fc2-4396-872e-77ac7ecade07",
+      "full_name": "Linked User",
+      "email": "linked.new@example.com",
+      "phone_number": "+2348000000004",
+      "user_type": "client",
+      "profile_picture_url": null,
+      "bio": null
+    },
+    "google_sign_in_removed": true
+  }
+}

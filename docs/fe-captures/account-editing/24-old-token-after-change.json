@@ -1,0 +1,12 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/profiles/customers/me",
+    "body": null
+  },
+  "status": 401,
+  "response": {
+    "detail": "Could not validate credentials"
+  },
+  "note": "token issued before the change"
+}

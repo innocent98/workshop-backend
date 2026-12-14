@@ -241,6 +241,7 @@ class ChangePasswordRequest(BaseModel):
 class ChangePasswordResponse(BaseModel):
     success: bool = True
     message: str
+    token: str
 
 
 # ============================================================================
@@ -323,3 +324,41 @@ class DeleteAccountRequest(BaseModel):
 class DeleteAccountResponse(BaseModel):
     success: bool = True
     message: str
+
+
+# ============================================================================
+# EMAIL CHANGE
+# ============================================================================
+
+
+class EmailChangeRequest(BaseModel):
+    """Re-authentication as for account deletion, plus the address to move to."""
+
+    new_email: EmailStr
+    password: Optional[str] = None
+    google_token: Optional[str] = None
+
+    @field_validator("new_email")
+    @classmethod
+    def lower_new_email(cls, v: str) -> str:
+        return v.lower()
+
+
+class EmailChangeRequestResponse(BaseModel):
+    success: bool = True
+    message: str
+    new_email: str
+    expires_in_seconds: int = 600
+    retry_after: int = 60
+
+
+class EmailChangeConfirmRequest(BaseModel):
+    code: str = Field(..., min_length=6, max_length=6, pattern="^[0-9]{6}$")
+
+
+class EmailChangeConfirmResponse(BaseModel):
+    success: bool = True
+    message: str
+    token: str
+    user: UserResponse
+    google_sign_in_removed: bool

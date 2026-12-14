@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "spare.other@example.com",
+      "password": "<password redacted>"
+    }
+  },
+  "status": 429,
+  "response": {
+    "detail": {
+      "code": "too_many_attempts",
+      "message": "Too many incorrect attempts. Please try again in a few minutes."
+    }
+  },
+  "note": "after 5 wrong passwords"
+}

@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "u2@example.com",
+      "password": "<password redacted>"
+    }
+  },
+  "status": 409,
+  "response": {
+    "detail": {
+      "code": "registration_incomplete",
+      "message": "Please finish signing up first."
+    }
+  }
+}

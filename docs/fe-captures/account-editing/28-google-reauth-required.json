@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "googler.new@example.com"
+    }
+  },
+  "status": 400,
+  "response": {
+    "detail": {
+      "code": "reauth_required",
+      "message": "Sign in with Google again to change your email."
+    }
+  }
+}

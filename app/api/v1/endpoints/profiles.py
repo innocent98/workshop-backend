@@ -2,10 +2,12 @@
 User Profile endpoints (Customer and Artisan).
 """
 
-from typing import List, Optional
+import re
+from typing import List, Optional, Union
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -32,6 +34,55 @@ from app.utils.file_upload import delete_image, save_portfolio_image, save_profi
 from app.utils.location import resolve_location_label
 
 router = APIRouter()
+
+PHONE_TAKEN = "Phone number already registered"
+_PHONE_PATTERN = re.compile(r"\+?[0-9 ()-]+")
+NAME_LOCKED = (
+    "Your name can't be changed after identity verification. Contact support to change your name."
+)
+
+
+def _phone_taken(db: Session, phone: str, user_id) -> bool:
+    return (
+        db.query(User.id).filter(User.phone_number == phone, User.id != user_id).first() is not None
+    )
+
+
+def _apply_identity_changes(
+    db: Session, user: User, update: Union[CustomerProfileUpdate, ArtisanProfileUpdate]
+) -> None:
+    """Name, phone and bio: the fields both profile updates share. Email has its own flow."""
+    # Released apps send the name back with every save, so only a real change counts.
+    name = update.full_name
+    if name is not None and name != user.full_name.strip():
+        verified = (
+            db.query(ArtisanProfile.is_verified).filter(ArtisanProfile.user_id == user.id).scalar()
+        )
+        if verified:
+            # A plain string, like the other profile errors: released apps show only that.
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NAME_LOCKED)
+        user.full_name = name
+
+    # An unchanged number is left alone: accounts created by Google hold a placeholder.
+    phone = update.phone_number
+    if phone is not None and phone != user.phone_number:
+        if not _PHONE_PATTERN.fullmatch(phone) or sum(c.isdigit() for c in phone) < 10:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Enter a valid phone number"
+            )
+        if _phone_taken(db, phone, user.id):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=PHONE_TAKEN)
+        user.phone_number = phone
+
+    if update.bio is not None:
+        user.bio = update.bio or None
+
+
+def _raise_if_phone_conflict(exc: Exception) -> None:
+    """Another account took the number between the check and the save."""
+    if isinstance(exc, IntegrityError) and "phone_number" in str(exc.orig):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=PHONE_TAKEN)
+
 
 OLD_APP_RADIUS_PREFILL_KM = 10
 
@@ -87,26 +138,7 @@ def update_my_customer_profile(
     Update current user's customer profile.
     """
     try:
-        # Update fields
-        if profile_update.full_name is not None:
-            current_user.full_name = profile_update.full_name
-        if profile_update.phone_number is not None:
-            # Check if phone number is already taken by another user
-            existing = (
-                db.query(User)
-                .filter(
-                    User.phone_number == profile_update.phone_number, User.id != current_user.id
-                )
-                .first()
-            )
-            if existing:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Phone number already registered",
-                )
-            current_user.phone_number = profile_update.phone_number
-        if profile_update.bio is not None:
-            current_user.bio = profile_update.bio
+        _apply_identity_changes(db, current_user, profile_update)
         if profile_update.location is not None:
             current_user.location_latitude = profile_update.location.latitude
             current_user.location_longitude = profile_update.location.longitude
@@ -145,6 +177,7 @@ def update_my_customer_profile(
         raise
     except Exception as e:
         db.rollback()
+        _raise_if_phone_conflict(e)
         logger.error(f"Error updating customer profile: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to update profile"
@@ -226,26 +259,7 @@ def update_my_artisan_profile(
         )
 
     try:
-        if profile_update.full_name is not None:
-            current_user.full_name = profile_update.full_name
-
-        if profile_update.phone_number is not None:
-            existing = (
-                db.query(User)
-                .filter(
-                    User.phone_number == profile_update.phone_number, User.id != current_user.id
-                )
-                .first()
-            )
-            if existing:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Phone number already registered",
-                )
-            current_user.phone_number = profile_update.phone_number
-
-        if profile_update.bio is not None:
-            current_user.bio = profile_update.bio
+        _apply_identity_changes(db, current_user, profile_update)
 
         # Get or create artisan profile
         artisan_profile = (
@@ -334,6 +348,7 @@ def update_my_artisan_profile(
         raise
     except Exception as e:
         db.rollback()
+        _raise_if_phone_conflict(e)
         logger.error(f"Error updating artisan profile: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

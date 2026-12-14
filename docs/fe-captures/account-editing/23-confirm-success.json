@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-confirm",
+    "body": {
+      "code": "214734"
+    }
+  },
+  "status": 200,
+  "response": {
+    "success": true,
+    "message": "Your email address has been changed.",
+    "token": "<jwt redacted>",
+    "user": {
+      "id": "7d9ce877-7364-40c4-9385-5a8444f664d0",
+      "full_name": "Ada Obi",
+      "email": "new@example.com",
+      "phone_number": "+234 803 123 4567",
+      "user_type": "client",
+      "profile_picture_url": null,
+      "bio": null
+    },
+    "google_sign_in_removed": false
+  }
+}

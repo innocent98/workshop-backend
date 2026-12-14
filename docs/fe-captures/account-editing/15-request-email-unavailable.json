@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "taken@example.com",
+      "password": "<password redacted>"
+    }
+  },
+  "status": 409,
+  "response": {
+    "detail": {
+      "code": "email_unavailable",
+      "message": "That email address can't be used. Please try a different one."
+    }
+  }
+}

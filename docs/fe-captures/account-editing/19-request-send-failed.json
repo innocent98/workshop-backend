@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "new@example.com",
+      "password": "<password redacted>"
+    }
+  },
+  "status": 503,
+  "response": {
+    "detail": {
+      "code": "email_send_failed",
+      "message": "We couldn't send the code. Your email is unchanged. Please try again."
+    }
+  },
+  "note": "mail send forced to fail"
+}

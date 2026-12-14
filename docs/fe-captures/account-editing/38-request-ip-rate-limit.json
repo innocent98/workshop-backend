@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": null
+  },
+  "status": 429,
+  "response": {
+    "error": "Rate limit exceeded",
+    "message": "Too many email change attempts. Please wait a few minutes before trying again.",
+    "details": {
+      "limit": "5 per 10 minute",
+      "endpoint": "/api/v1/auth/me/email/change-request"
+    }
+  },
+  "note": "per-IP limiter shape"
+}

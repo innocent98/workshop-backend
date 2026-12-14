@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/login",
+    "body": {
+      "email": "new@example.com",
+      "password": "<password redacted>"
+    }
+  },
+  "status": 200,
+  "response": {
+    "success": true,
+    "message": "Login successful",
+    "token": "<jwt redacted>",
+    "user": {
+      "id": "7d9ce877-7364-40c4-9385-5a8444f664d0",
+      "full_name": "Ada Obi",
+      "email": "new@example.com",
+      "phone_number": "+234 803 123 4567",
+      "user_type": "client",
+      "profile_picture_url": null,
+      "bio": null
+    }
+  }
+}

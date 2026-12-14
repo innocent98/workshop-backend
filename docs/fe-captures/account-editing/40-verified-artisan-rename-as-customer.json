@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/profiles/customers/me",
+    "body": {
+      "full_name": "Another Name"
+    }
+  },
+  "status": 409,
+  "response": {
+    "detail": "Your name can't be changed after identity verification. Contact support to change your name."
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "to": "customer@example.com",
+  "subject": "Your Workchop email was changed",
+  "text": "\nYour Workchop email was changed\n\nThe email address on your Workchop account was changed to n***@example.com.\n\nIf you made this change, you don't need to do anything.\nIf you didn't, contact support@workchop.ng straight away.\n\n---\nWorkchop Team\n"
+}

@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "googler.new@example.com",
+      "google_token": "other"
+    }
+  },
+  "status": 403,
+  "response": {
+    "detail": {
+      "code": "invalid_reauth",
+      "message": "That Google account does not match this account."
+    }
+  },
+  "note": "Firebase verification STUBBED (not verified live against Firebase)"
+}
