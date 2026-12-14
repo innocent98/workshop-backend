@@ -138,5 +138,18 @@ class Booking(Base):
         order_by="BookingProgressLog.created_at.asc()",
     )
 
+    @property
+    def job_completed(self) -> bool:
+        return self.completed_at is not None or self.completion_marked_by_artisan_at is not None
+
+    @property
+    def dispute_type(self):
+        """A dispute on a job the artisan never marked complete is a customer's refund request."""
+        if self.completion_disputed_at is None:
+            return None
+        if self.completion_marked_by_artisan_at is None:
+            return "refund_request"
+        return "completion_dispute"
+
     def __repr__(self):
         return f"<Booking {self.booking_reference} ({self.status})>"

@@ -108,21 +108,33 @@ def _release(booking: Booking, now: datetime) -> None:
     booking.completion_disputed_at = None
     booking.completion_dispute_reason = None
     booking.status = BookingStatus.COMPLETED
+    # A released refund request closes a job the artisan never marked complete.
+    booking.completed_at = booking.completed_at or now
+
+
+def _is_refund_request(booking: Booking) -> bool:
+    # completion_disputed_at is cleared on release, so dispute_type cannot be used here.
+    return booking.completion_marked_by_artisan_at is None
 
 
 def _notify_release(booking: Booking) -> None:
-    notify_user(
-        booking.artisan_id,
-        "Dispute resolved",
-        "Support resolved the dispute in your favour. Your payment is now available.",
-        {"booking_id": booking.id, "event": "dispute_resolved"},
-    )
-    notify_user(
-        booking.customer_id,
-        "Dispute resolved",
-        "Support reviewed your dispute and released the payment to the artisan.",
-        {"booking_id": booking.id, "event": "dispute_resolved"},
-    )
+    if _is_refund_request(booking):
+        title = "Refund request reviewed"
+        artisan_body = (
+            "Support reviewed the customer's refund request and released the payment to you. "
+            "It is now available."
+        )
+        customer_body = (
+            "Support reviewed your refund request and released the payment to the artisan. "
+            "You will not be refunded."
+        )
+    else:
+        title = "Dispute resolved"
+        artisan_body = "Support resolved the dispute in your favour. Your payment is now available."
+        customer_body = "Support reviewed your dispute and released the payment to the artisan."
+    data = {"booking_id": booking.id, "event": "dispute_resolved"}
+    notify_user(booking.artisan_id, title, artisan_body, data)
+    notify_user(booking.customer_id, title, customer_body, data)
 
 
 def resolve_dispute(
@@ -445,18 +457,18 @@ def _complete_refund(
     db.commit()
     db.refresh(record)
     db.refresh(booking)
-    notify_user(
-        booking.customer_id,
-        "Refund issued",
-        "Your dispute was resolved and your payment is being refunded.",
-        {"booking_id": booking.id, "event": "dispute_refunded"},
-    )
-    notify_user(
-        booking.artisan_id,
-        "Dispute resolved",
-        "Support resolved the dispute and refunded the customer.",
-        {"booking_id": booking.id, "event": "dispute_refunded"},
-    )
+    if _is_refund_request(booking):
+        customer_body = "Your refund request was approved and your payment is being refunded."
+        artisan_body = (
+            "Support approved the customer's refund request and cancelled the booking. "
+            "Do not continue the job."
+        )
+    else:
+        customer_body = "Your dispute was resolved and your payment is being refunded."
+        artisan_body = "Support resolved the dispute and refunded the customer."
+    data = {"booking_id": booking.id, "event": "dispute_refunded"}
+    notify_user(booking.customer_id, "Refund issued", customer_body, data)
+    notify_user(booking.artisan_id, "Dispute resolved", artisan_body, data)
     return _resolution_response(record, booking, already=False)
 
 

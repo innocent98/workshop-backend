@@ -1,9 +1,16 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import List, Optional
+from typing import Annotated, List, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 
 class CreateBookingRequest(BaseModel):
@@ -191,6 +198,16 @@ class DisputeCompletionRequest(BaseModel):
     )
 
 
+class RefundRequest(BaseModel):
+    """Request schema for a customer asking for a refund on a paid job"""
+
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
+
+    model_config = ConfigDict(
+        json_schema_extra={"example": {"reason": "The artisan has not turned up to do the job."}}
+    )
+
+
 class CreateBookingProgressLogRequest(BaseModel):
     """Request schema for artisan progress logging."""
 
@@ -254,6 +271,7 @@ class BookingResponse(BaseModel):
     completion_confirmation_deadline_at: Optional[datetime]
     completion_disputed_at: Optional[datetime]
     completion_dispute_reason: Optional[str]
+    dispute_type: Optional[Literal["refund_request", "completion_dispute"]] = None
     progress_logs: List[BookingProgressLogResponse] = Field(default_factory=list)
     negotiated_amount: Optional[Decimal]
     negotiation_condition: Optional[str]

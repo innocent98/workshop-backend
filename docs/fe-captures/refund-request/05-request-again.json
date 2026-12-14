@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/api/v1/bookings/1/request-refund",
+    "body": {
+      "reason": "The artisan has not turned up to do the job."
+    }
+  },
+  "status": 409,
+  "response": {
+    "detail": {
+      "code": "refund_already_requested",
+      "message": "You already asked for a refund on this booking. Our team is reviewing it."
+    }
+  }
+}

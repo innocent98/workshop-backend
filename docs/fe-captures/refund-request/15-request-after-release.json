@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/api/v1/bookings/1/request-refund",
+    "body": {
+      "reason": "The artisan has not turned up to do the job."
+    }
+  },
+  "status": 409,
+  "response": {
+    "detail": {
+      "code": "refund_not_available",
+      "message": "A refund can only be requested on a paid job that has not been marked complete."
+    }
+  }
+}
