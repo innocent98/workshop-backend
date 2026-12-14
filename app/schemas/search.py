@@ -88,7 +88,7 @@ class ArtisanSearchResult(BaseModel):
 
     # Artisan profile info
     location_address: Optional[str] = None
-    service_radius_km: float
+    service_radius_km: Optional[float] = None
     hourly_rate_min: Optional[Decimal] = None
     hourly_rate_max: Optional[Decimal] = None
     years_of_experience: Optional[int] = None

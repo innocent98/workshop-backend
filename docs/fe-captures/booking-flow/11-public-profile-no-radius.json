@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/profiles/artisans/ee8fece9-2492-4d8e-b0c7-60ce16e1f2df",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "id": "ee8fece9-2492-4d8e-b0c7-60ce16e1f2df",
+    "full_name": "Ada Nearby",
+    "profile_picture_url": null,
+    "bio": null,
+    "location_address": "Placeholder area, Lagos",
+    "service_radius_km": null,
+    "hourly_rate_min": "3000.00",
+    "hourly_rate_max": "6000.00",
+    "years_of_experience": null,
+    "specialization": null,
+    "is_verified": true,
+    "availability_status": "available",
+    "average_rating": 4.6,
+    "total_ratings": 12,
+    "total_jobs_completed": 0,
+    "response_time_avg_minutes": 12
+  }
+}

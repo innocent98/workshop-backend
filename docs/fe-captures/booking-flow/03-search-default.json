@@ -1,0 +1,73 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/search/artisans?latitude=6.5&longitude=3.35&radius_km=100",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "results": [
+      {
+        "id": "ee8fece9-2492-4d8e-b0c7-60ce16e1f2df",
+        "full_name": "Ada Nearby",
+        "profile_picture": null,
+        "location_address": "Placeholder area, Lagos",
+        "service_radius_km": null,
+        "hourly_rate_min": "3000.00",
+        "hourly_rate_max": "6000.00",
+        "years_of_experience": null,
+        "specialization": null,
+        "is_verified": true,
+        "availability_status": "available",
+        "average_rating": 4.6,
+        "total_ratings": 12,
+        "total_jobs_completed": 0,
+        "response_time_avg_minutes": 12,
+        "acceptance_rate": 0.0,
+        "distance_km": 1.0,
+        "services": [
+          "Plumbing"
+        ],
+        "category_name": "Home repairs",
+        "portfolio_sample": null
+      },
+      {
+        "id": "d93713cf-7856-4926-ba37-a4e9f844332a",
+        "full_name": "Bola NoRadius",
+        "profile_picture": null,
+        "location_address": "Placeholder area, Lagos",
+        "service_radius_km": null,
+        "hourly_rate_min": null,
+        "hourly_rate_max": null,
+        "years_of_experience": null,
+        "specialization": null,
+        "is_verified": false,
+        "availability_status": "available",
+        "average_rating": 3.0,
+        "total_ratings": 2,
+        "total_jobs_completed": 0,
+        "response_time_avg_minutes": null,
+        "acceptance_rate": 0.0,
+        "distance_km": 25.0,
+        "services": [
+          "Plumbing"
+        ],
+        "category_name": "Home repairs",
+        "portfolio_sample": null
+      }
+    ],
+    "total": 2,
+    "page": 1,
+    "page_size": 20,
+    "total_pages": 1,
+    "search_location": {
+      "latitude": 6.5,
+      "longitude": 3.35
+    },
+    "filters_applied": {
+      "radius_km": 100.0,
+      "verified_only": false
+    }
+  },
+  "note": "4 artisans are seeded: one is offline and one (5 km radius, 8 km away) is out of range, so 2 come back."
+}

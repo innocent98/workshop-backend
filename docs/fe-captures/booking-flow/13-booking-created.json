@@ -1,0 +1,77 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/bookings",
+    "body": {
+      "artisan_id": "ee8fece9-2492-4d8e-b0c7-60ce16e1f2df",
+      "service_ids": [
+        1
+      ],
+      "job_date": "2026-12-15T17:40:40.172096+00:00",
+      "job_address": "12 Placeholder Close, Ikeja, Lagos",
+      "job_latitude": 6.5,
+      "job_longitude": 3.35,
+      "budget_min": 0,
+      "budget_max": 0
+    }
+  },
+  "status": 201,
+  "response": {
+    "id": 1,
+    "booking_reference": "BK-2026-000001",
+    "customer_id": "6136d1bd-9a46-450d-8222-7baed2fecb27",
+    "artisan_id": "ee8fece9-2492-4d8e-b0c7-60ce16e1f2df",
+    "service_id": 1,
+    "selected_service_ids": [
+      1
+    ],
+    "selected_service_names": [
+      "Plumbing"
+    ],
+    "customer_name": "Capture Customer",
+    "customer_profile_picture_url": null,
+    "customer_phone_number": "+2348000000001",
+    "artisan_name": "Ada Nearby",
+    "artisan_profile_picture_url": null,
+    "artisan_phone_number": "+2348000000002",
+    "service_name": "Plumbing",
+    "service_image": null,
+    "job_description": null,
+    "job_date": "2026-12-15T17:40:40.172096Z",
+    "job_address": "12 Placeholder Close, Ikeja, Lagos",
+    "job_latitude": 6.5,
+    "job_longitude": 3.35,
+    "budget_min": "0.00",
+    "budget_max": "0.00",
+    "agreed_amount": null,
+    "status": "pending",
+    "accepted_at": null,
+    "paid_at": null,
+    "started_at": null,
+    "completed_at": null,
+    "cancelled_at": null,
+    "completion_notes": null,
+    "completion_images": null,
+    "completion_marked_by_artisan_at": null,
+    "completion_confirmed_by_client_at": null,
+    "completion_confirmation_deadline_at": null,
+    "completion_disputed_at": null,
+    "completion_dispute_reason": null,
+    "progress_logs": [],
+    "negotiated_amount": null,
+    "negotiation_condition": null,
+    "negotiation_status": "none",
+    "negotiation_last_offer_by": null,
+    "artisan_negotiation_rounds_used": 0,
+    "client_negotiation_rounds_used": 0,
+    "negotiation_started_at": null,
+    "negotiation_updated_at": null,
+    "negotiation_agreed_at": null,
+    "negotiation_declined_at": null,
+    "negotiated_override": false,
+    "cancellation_reason": null,
+    "rejection_reason": null,
+    "created_at": "2026-12-14T17:40:40.182998Z",
+    "updated_at": "2026-12-14T17:40:40.182998Z"
+  }
+}

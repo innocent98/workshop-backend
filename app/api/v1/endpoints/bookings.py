@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.deps import get_current_user
 from app.core.config import settings
 from app.core.logger import logger
+from app.db.models.artisan_profile import ArtisanProfile, AvailabilityStatus
 from app.db.models.booking import Booking, BookingStatus
 from app.db.models.booking_progress_log import BookingProgressLog
 from app.db.models.service import Service, UserService
@@ -279,6 +280,21 @@ async def create_booking(
     if not artisan:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Artisan not found or inactive"
+        )
+
+    availability = (
+        db.query(ArtisanProfile.availability_status)
+        .filter(ArtisanProfile.user_id == artisan.id)
+        .scalar()
+    )
+    if availability not in (None, AvailabilityStatus.AVAILABLE):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "artisan_unavailable",
+                "message": "This artisan isn't taking new bookings right now. "
+                "Please choose another artisan.",
+            },
         )
 
     requested_service_ids = request.service_ids or (

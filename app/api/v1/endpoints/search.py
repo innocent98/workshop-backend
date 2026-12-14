@@ -6,9 +6,9 @@ import math
 from decimal import Decimal
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from geoalchemy2.elements import WKTElement
-from sqlalchemy import case, func, or_
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
@@ -28,6 +28,33 @@ from app.utils.location import create_point
 router = APIRouter()
 
 
+def _listable_artisans(search_point_geog, radius_meters: float) -> tuple:
+    """Conditions an artisan must meet to be shown to a customer at this point."""
+    return (
+        User.is_active == True,
+        ArtisanProfile.location.isnot(None),
+        ArtisanProfile.availability_status == AvailabilityStatus.AVAILABLE,
+        func.ST_DWithin(ArtisanProfile.location, search_point_geog, radius_meters),
+        # The artisan's own travel limit; NULL means they have not set one.
+        or_(
+            ArtisanProfile.service_radius_km.is_(None),
+            func.ST_DWithin(
+                ArtisanProfile.location,
+                search_point_geog,
+                ArtisanProfile.service_radius_km * 1000,
+            ),
+        ),
+    )
+
+
+def _offers_service(condition):
+    return ArtisanProfile.user_id.in_(
+        select(UserService.user_id)
+        .join(Service, UserService.service_id == Service.id)
+        .where(condition)
+    )
+
+
 @router.get("/artisans", response_model=ArtisanSearchResponse)
 def search_artisans(
     latitude: float = Query(..., ge=-90, le=90, description="Search latitude"),
@@ -39,7 +66,6 @@ def search_artisans(
     max_hourly_rate: Optional[Decimal] = Query(None, ge=0, description="Maximum hourly rate"),
     min_rating: Optional[float] = Query(None, ge=0, le=5, description="Minimum average rating"),
     verified_only: bool = Query(False, description="Show only verified artisans"),
-    availability_status: Optional[str] = Query(None, description="Filter by availability status"),
     min_years_experience: Optional[int] = Query(
         None, ge=0, description="Minimum years of experience"
     ),
@@ -55,6 +81,7 @@ def search_artisans(
     """
     Search for artisans based on location and various filters.
 
+    Only available artisans whose own coverage radius reaches the search point are returned.
     Uses PostGIS for efficient proximity searches and returns results
     with calculated distances from the search location.
     """
@@ -62,48 +89,29 @@ def search_artisans(
     search_point = create_point(latitude, longitude)
     search_point_geog = WKTElement(search_point, srid=4326)
 
-    # Convert radius from km to meters for PostGIS
-    radius_meters = radius_km * 1000
+    distance = func.ST_Distance(ArtisanProfile.location, search_point_geog)
 
-    # Base query with location filter
     query = (
-        db.query(
-            ArtisanProfile,
-            User,
-            # Calculate distance in meters and convert to km
-            (func.ST_Distance(ArtisanProfile.location, search_point_geog) / 1000).label(
-                "distance_km"
-            ),
-        )
+        db.query(ArtisanProfile, User, (distance / 1000).label("distance_km"))
         .join(User, ArtisanProfile.user_id == User.id)
-        .filter(
-            User.is_active == True,
-            ArtisanProfile.location.isnot(None),
-            # Use ST_DWithin for efficient spatial filtering
-            func.ST_DWithin(ArtisanProfile.location, search_point_geog, radius_meters),
-        )
+        .filter(*_listable_artisans(search_point_geog, radius_km * 1000))
     )
 
     # Apply filters
     filters_applied = {"radius_km": radius_km, "verified_only": verified_only}
 
     if category_id:
-        # Filter by category through UserService join
-        query = (
-            query.join(UserService, UserService.user_id == User.id)
-            .join(Service, UserService.service_id == Service.id)
-            .filter(Service.category_id == category_id)
-        )
+        query = query.filter(_offers_service(Service.category_id == category_id))
         filters_applied["category_id"] = category_id
 
     if service_ids:
-        # Parse comma-separated service IDs
-        service_id_list = [int(sid.strip()) for sid in service_ids.split(",")]
-        query = (
-            query.join(UserService, UserService.user_id == User.id)
-            .join(Service, UserService.service_id == Service.id)
-            .filter(Service.id.in_(service_id_list))
-        )
+        try:
+            service_id_list = [int(sid) for sid in service_ids.split(",")]
+        except ValueError:
+            raise HTTPException(
+                status_code=422, detail="service_ids must be a comma-separated list of numbers"
+            )
+        query = query.filter(_offers_service(Service.id.in_(service_id_list)))
         filters_applied["service_ids"] = service_id_list
 
     if min_hourly_rate is not None:
@@ -131,68 +139,21 @@ def search_artisans(
     if verified_only:
         query = query.filter(ArtisanProfile.is_verified == True)
 
-    if availability_status:
-        query = query.filter(ArtisanProfile.availability_status == availability_status)
-        filters_applied["availability_status"] = availability_status
-
     if min_years_experience is not None:
         query = query.filter(ArtisanProfile.years_of_experience >= min_years_experience)
         filters_applied["min_years_experience"] = min_years_experience
 
-    # Remove duplicates if we joined with services
-    # We need to do this before ordering to avoid DISTINCT ON conflicts
-    if category_id or service_ids:
-        # If we filtered by services, we need to deduplicate
-        # Use a subquery approach to maintain proper ordering
-        from sqlalchemy import select
-
-        # Get unique artisan profile IDs that match filters
-        subq = query.with_entities(ArtisanProfile.id).distinct().subquery()
-
-        # Re-query with full data for those IDs
-        query = (
-            db.query(
-                ArtisanProfile,
-                User,
-                (func.ST_Distance(ArtisanProfile.location, search_point_geog) / 1000).label(
-                    "distance_km"
-                ),
-            )
-            .join(User, ArtisanProfile.user_id == User.id)
-            .filter(ArtisanProfile.id.in_(select(subq.c.id)))
-        )
-
-    # Apply sorting
-    sort_column = None
-    if sort_by == "distance":
-        sort_column = "distance_km"
-    elif sort_by == "rating":
-        sort_column = ArtisanProfile.average_rating
-    elif sort_by == "price":
-        # Sort by minimum hourly rate
-        sort_column = ArtisanProfile.hourly_rate_min
-    elif sort_by == "experience":
-        sort_column = ArtisanProfile.years_of_experience
-    elif sort_by == "jobs_completed":
-        sort_column = ArtisanProfile.total_jobs_completed
-    elif sort_by == "response_time":
-        sort_column = ArtisanProfile.response_time_avg_minutes
-    else:
-        sort_column = "distance_km"
-
-    if sort_column == "distance_km":
-        if sort_order == "desc":
-            query = query.order_by(
-                func.ST_Distance(ArtisanProfile.location, search_point_geog).desc()
-            )
-        else:
-            query = query.order_by(func.ST_Distance(ArtisanProfile.location, search_point_geog))
-    else:
-        ordering = sort_column.desc() if sort_order == "desc" else sort_column
-        if sort_by == "response_time":
-            # Artisans with no accepted booking yet have no figure: never rank them above real ones.
-            ordering = ordering.nulls_last()
-        query = query.order_by(ordering)
+    # Apply sorting. Artisans missing the sorted value go last in either direction, and ties
+    # break on distance then id so pages never overlap.
+    sort_column = {
+        "rating": ArtisanProfile.average_rating,
+        "price": func.coalesce(ArtisanProfile.hourly_rate_min, ArtisanProfile.hourly_rate_max),
+        "experience": ArtisanProfile.years_of_experience,
+        "jobs_completed": ArtisanProfile.total_jobs_completed,
+        "response_time": ArtisanProfile.response_time_avg_minutes,
+    }.get(sort_by, distance)
+    ordering = sort_column.desc() if sort_order == "desc" else sort_column.asc()
+    query = query.order_by(ordering.nulls_last(), distance, ArtisanProfile.id)
 
     # Get total count
     total = query.count()
@@ -306,12 +267,7 @@ def get_service_availability(
         .join(User, UserService.user_id == User.id)
         .join(ArtisanProfile, ArtisanProfile.user_id == User.id)
         .join(ServiceCategory, Service.category_id == ServiceCategory.id)
-        .filter(
-            User.is_active == True,
-            ArtisanProfile.location.isnot(None),
-            ArtisanProfile.availability_status == AvailabilityStatus.AVAILABLE,
-            func.ST_DWithin(ArtisanProfile.location, search_point_geog, radius_meters),
-        )
+        .filter(*_listable_artisans(search_point_geog, radius_meters))
     )
 
     if category_id:
@@ -388,11 +344,7 @@ def get_nearby_artisans_summary(
             ),
         )
         .join(User, ArtisanProfile.user_id == User.id)
-        .filter(
-            User.is_active == True,
-            ArtisanProfile.location.isnot(None),
-            func.ST_DWithin(ArtisanProfile.location, search_point_geog, radius_meters),
-        )
+        .filter(*_listable_artisans(search_point_geog, radius_meters))
         .first()
     )
 
@@ -402,11 +354,7 @@ def get_nearby_artisans_summary(
         .join(UserService, UserService.service_id == Service.id)
         .join(User, UserService.user_id == User.id)
         .join(ArtisanProfile, ArtisanProfile.user_id == User.id)
-        .filter(
-            User.is_active == True,
-            ArtisanProfile.location.isnot(None),
-            func.ST_DWithin(ArtisanProfile.location, search_point_geog, radius_meters),
-        )
+        .filter(*_listable_artisans(search_point_geog, radius_meters))
         .scalar()
     )
 

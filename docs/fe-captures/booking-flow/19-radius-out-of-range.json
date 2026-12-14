@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/api/v1/profiles/artisans/me",
+    "body": {
+      "service_radius_km": 101,
+      "service_radius_edited": true
+    }
+  },
+  "status": 422,
+  "response": {
+    "detail": [
+      {
+        "type": "less_than_equal",
+        "loc": [
+          "body",
+          "service_radius_km"
+        ],
+        "msg": "Input should be less than or equal to 100",
+        "input": 101,
+        "ctx": {
+          "le": 100.0
+        }
+      }
+    ]
+  }
+}

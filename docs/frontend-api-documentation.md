@@ -1022,7 +1022,7 @@ Only available to users with `user_type: "artisan"`.
 - `bio`: Artisan biography (string or null)
 - `user_type`: User type (string: "artisan")
 - `location_address`: Human-readable address (string or null)
-- `service_radius_km`: Service radius in kilometers (float, default: 10.0)
+- `service_radius_km`: Service radius in kilometers (float or null; null means no limit)
 - `hourly_rate_min`: Minimum hourly rate in NGN (string decimal format like "5000.00" or null)
 - `hourly_rate_max`: Maximum hourly rate in NGN (string decimal format like "15000.00" or null)
 - `years_of_experience`: Years of experience (integer or null)
@@ -1040,7 +1040,7 @@ Only available to users with `user_type: "artisan"`.
 **Implementation Notes:**
 - If artisan profile doesn't exist, it will be created automatically with default values
 - Returns private view with all details including email, phone_number, and acceptance_rate
-- `service_radius_km` defaults to 10.0 if not set
+- `service_radius_km` is null if not set (no limit). See `fe-integration-guide-booking-search.md` for setting and removing it
 
 **Error Responses:**
 - **401** - Unauthorized

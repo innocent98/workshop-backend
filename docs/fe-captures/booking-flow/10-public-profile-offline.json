@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/profiles/artisans/9ab2965e-4105-428a-bd3b-caa49f2c4412",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "id": "9ab2965e-4105-428a-bd3b-caa49f2c4412",
+    "full_name": "Dayo Away",
+    "profile_picture_url": null,
+    "bio": null,
+    "location_address": "Placeholder area, Lagos",
+    "service_radius_km": null,
+    "hourly_rate_min": null,
+    "hourly_rate_max": null,
+    "years_of_experience": null,
+    "specialization": null,
+    "is_verified": false,
+    "availability_status": "offline",
+    "average_rating": 0.0,
+    "total_ratings": 0,
+    "total_jobs_completed": 0,
+    "response_time_avg_minutes": null
+  }
+}

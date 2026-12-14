@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/search/artisans?latitude=6.5&longitude=3.35&radius_km=100&min_rating=5",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "results": [],
+    "total": 0,
+    "page": 1,
+    "page_size": 20,
+    "total_pages": 0,
+    "search_location": {
+      "latitude": 6.5,
+      "longitude": 3.35
+    },
+    "filters_applied": {
+      "radius_km": 100.0,
+      "verified_only": false,
+      "min_rating": 5.0
+    }
+  }
+}
