@@ -104,7 +104,7 @@ response `{items, total, page, page_size, pages}`.
 | `GET /admin/users` | filters `user_type`, `is_active`, `is_admin`, `verification_status`, `q` (name/email/phone), `created_from`, `created_to` |
 | `GET /admin/bookings` | filters `status`, `customer_id`, `artisan_id`, `q` (booking ref), `created_from`, `created_to` |
 | `GET /admin/payments` | filters `status`, `q` (payment ref / customer email), `created_from`, `created_to` |
-| `GET /admin/disputes` | unresolved disputes, oldest first |
+| `GET /admin/disputes` | unresolved disputes, oldest first | Each item now also has `dispute_type`, `job_completed`, `started_at` (see [the refund request guide](fe-integration-guide-refund-request.md)); the captured bodies below predate them |
 | `POST /admin/bookings/{id}/resolve-dispute` | body `{"resolution": "release_to_artisan" \| "refund_customer", "note": "..."}` |
 | `POST /admin/artisans/{user_id}/verify` | body `{"note": "optional"}` |
 | `POST /admin/artisans/{user_id}/reject` | body `{"note": "required, shown to the artisan as failure_reason"}` |

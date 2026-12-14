@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/api/v1/bookings/1/request-refund",
+    "body": {
+      "reason": "Late"
+    }
+  },
+  "status": 422,
+  "response": {
+    "detail": [
+      {
+        "type": "string_too_short",
+        "loc": [
+          "body",
+          "reason"
+        ],
+        "msg": "String should have at least 10 characters",
+        "input": "Late",
+        "ctx": {
+          "min_length": 10
+        }
+      }
+    ]
+  }
+}

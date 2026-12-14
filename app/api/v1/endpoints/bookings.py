@@ -17,6 +17,7 @@ from app.core.logger import logger
 from app.db.models.artisan_profile import ArtisanProfile, AvailabilityStatus
 from app.db.models.booking import Booking, BookingStatus
 from app.db.models.booking_progress_log import BookingProgressLog
+from app.db.models.payment import PaymentStatus
 from app.db.models.service import Service, UserService
 from app.db.models.user import User, UserType
 from app.db.session import get_db
@@ -32,6 +33,7 @@ from app.schemas.booking import (
     DisputeCompletionRequest,
     NegotiateBookingRequest,
     NegotiateResponseRequest,
+    RefundRequest,
     RejectBookingRequest,
 )
 from app.services.notify import request_review
@@ -102,6 +104,18 @@ def _ensure_pending_booking(booking: Booking, action: str) -> None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot {action} booking in {booking.status.value} status",
+        )
+
+
+def _ensure_no_open_refund_request(booking: Booking) -> None:
+    if booking.status == BookingStatus.DISPUTED and booking.dispute_type == "refund_request":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "refund_under_review",
+                "message": "The customer asked for a refund and our team is reviewing it. "
+                "This job cannot continue for now.",
+            },
         )
 
 
@@ -221,6 +235,7 @@ def _booking_to_response(booking: Booking, db: Session) -> dict:
         "completion_confirmation_deadline_at": booking.completion_confirmation_deadline_at,
         "completion_disputed_at": booking.completion_disputed_at,
         "completion_dispute_reason": booking.completion_dispute_reason,
+        "dispute_type": booking.dispute_type,
         "progress_logs": progress_logs,
         "cancellation_reason": booking.cancellation_reason,
         "rejection_reason": booking.rejection_reason,
@@ -868,6 +883,7 @@ def start_booking(
         )
 
     _ensure_counterparty_active(db, booking, current_user)
+    _ensure_no_open_refund_request(booking)
 
     # Check if booking is in PAID status
     if booking.status != BookingStatus.PAID:
@@ -942,6 +958,7 @@ async def create_booking_progress_log(
         )
 
     _ensure_counterparty_active(db, booking, current_user)
+    _ensure_no_open_refund_request(booking)
 
     if booking.status not in [BookingStatus.PAID, BookingStatus.IN_PROGRESS]:
         raise HTTPException(
@@ -1047,6 +1064,7 @@ def complete_booking(
         )
 
     _ensure_counterparty_active(db, booking, current_user)
+    _ensure_no_open_refund_request(booking)
 
     # Check if booking is in IN_PROGRESS status
     if booking.status != BookingStatus.IN_PROGRESS:
@@ -1203,6 +1221,78 @@ def dispute_booking_completion(
 
     db.commit()
     db.refresh(booking)
+    return _booking_to_response(booking, db)
+
+
+@router.patch("/{booking_id}/request-refund", response_model=BookingResponse)
+def request_refund(
+    booking_id: int,
+    request: RefundRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Customer asks for a refund on a paid job that has not been marked complete.
+
+    No money moves here: the booking joins the dispute queue, where an admin refunds the customer
+    or releases the payment to the artisan.
+    """
+    if current_user.user_type != UserType.CLIENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only customers can request a refund"
+        )
+
+    booking = _load_booking_locked(db, booking_id)
+    if not booking:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found")
+
+    if booking.customer_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="You don't own this booking"
+        )
+
+    # No counterparty-active check: an unavailable artisan must not trap the customer's money.
+    if booking.status == BookingStatus.DISPUTED and booking.dispute_type == "refund_request":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "refund_already_requested",
+                "message": "You already asked for a refund on this booking. "
+                "Our team is reviewing it.",
+            },
+        )
+
+    if booking.status not in (BookingStatus.PAID, BookingStatus.IN_PROGRESS) or (
+        booking.payment is None or booking.payment.status != PaymentStatus.SUCCESS
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "refund_not_available",
+                "message": "A refund can only be requested on a paid job that has not been "
+                "marked complete.",
+            },
+        )
+
+    booking.status = BookingStatus.DISPUTED
+    booking.completion_disputed_at = datetime.now(timezone.utc)
+    booking.completion_dispute_reason = request.reason
+
+    db.commit()
+    db.refresh(booking)
+
+    _notify_user(
+        booking.customer_id,
+        "Refund request received",
+        "Our team will review your request. Your payment is held while we do.",
+        {"booking_id": str(booking.id), "event": "refund_request_received"},
+    )
+    _notify_user(
+        booking.artisan_id,
+        "Refund requested",
+        "The customer asked for a refund. Do not continue the job while our team reviews it.",
+        {"booking_id": str(booking.id), "event": "refund_requested"},
+    )
     return _booking_to_response(booking, db)
 
 

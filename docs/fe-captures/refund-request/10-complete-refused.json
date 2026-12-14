@@ -1,0 +1,14 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/api/v1/bookings/2/complete",
+    "body": {}
+  },
+  "status": 409,
+  "response": {
+    "detail": {
+      "code": "refund_under_review",
+      "message": "The customer asked for a refund and our team is reviewing it. This job cannot continue for now."
+    }
+  }
+}

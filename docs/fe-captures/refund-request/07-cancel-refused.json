@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/api/v1/bookings/1/cancel",
+    "body": {
+      "cancellation_reason": "I want to cancel this booking"
+    }
+  },
+  "status": 400,
+  "response": {
+    "detail": "Cannot cancel booking in disputed status. Contact support for paid bookings."
+  }
+}

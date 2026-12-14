@@ -76,6 +76,9 @@ class AdminDisputeItem(BaseModel):
     payment_status: Optional[str] = None
     disputed_at: datetime
     dispute_reason: Optional[str] = None
+    dispute_type: Literal["refund_request", "completion_dispute"]
+    job_completed: bool
+    started_at: Optional[datetime] = None
     completion_notes: Optional[str] = None
 
 
