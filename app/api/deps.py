@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.security.utils import get_authorization_scheme_param
@@ -32,6 +34,25 @@ class HTTPBearer403(HTTPBearer):
 
 
 security = HTTPBearer403()
+optional_security = HTTPBearer(auto_error=False)
+
+
+def get_optional_user_id(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_security),
+) -> Optional[str]:
+    """
+    Subject of a valid, unrevoked bearer token, else None. For routes that also serve callers
+    who are not signed in yet: it identifies the caller, it does not authorise anything.
+    """
+    if credentials is None or is_token_blacklisted(credentials.credentials):
+        return None
+    try:
+        payload = jwt.decode(
+            credentials.credentials, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
+        )
+    except JWTError:
+        return None
+    return payload.get("sub")
 
 
 async def get_current_user(
