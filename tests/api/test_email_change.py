@@ -463,7 +463,7 @@ def test_changing_the_password_cancels_a_pending_change(client, db, mail):
     )
     assert res.status_code == 200, res.text
 
-    res = confirm(client, user, code)
+    res = confirm(client, user, code, token=res.json()["token"])
 
     assert (res.status_code, error_code(res)) == (400, "invalid_code")
     assert stored(db, user).email == old

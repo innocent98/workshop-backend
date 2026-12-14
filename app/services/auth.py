@@ -190,6 +190,14 @@ def _retire_codes(db: Session, user_id: UUID, *otp_types: OTPType) -> None:
     ).update({"is_used": True}, synchronize_session=False)
 
 
+def _end_sessions(db: Session, user: User) -> None:
+    """Every token issued so far stops working, and push stops until a device registers again."""
+    user.token_version += 1
+    db.query(PushDevice).filter(PushDevice.user_id == user.id).update(
+        {"is_active": False}, synchronize_session=False
+    )
+
+
 def _store_email_change_code(
     db: Session, user_id: UUID, new_email: str, code: str, credentials: tuple
 ) -> None:
@@ -745,6 +753,7 @@ class AuthService:
 
         # Update password
         user.hashed_password = get_password_hash(new_password)
+        _end_sessions(db, user)
         _retire_codes(db, user.id, OTPType.EMAIL_CHANGE)
 
         db.commit()
@@ -759,10 +768,29 @@ class AuthService:
         user: User,
         current_password: str,
         new_password: str,
-    ) -> User:
+    ) -> str:
         """
-        Change password for an authenticated user.
+        Change password for an authenticated user. Every earlier session ends; returns a new
+        token so that the caller stays signed in.
         """
+        try:
+            return AuthService._apply_password_change(db, user, current_password, new_password)
+        except HTTPException:
+            db.rollback()  # release the row lock now, not at request teardown
+            raise
+
+    @staticmethod
+    def _apply_password_change(
+        db: Session, user: User, current_password: str, new_password: str
+    ) -> str:
+        signed_in_version = user.token_version
+        # Locked and read again: a reset or an email change committing meanwhile is then seen.
+        user = db.query(User).filter(User.id == user.id).with_for_update().populate_existing().one()
+        if user.token_version != signed_in_version:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not validate credentials"
+            )
+
         if not user.hashed_password:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -781,13 +809,13 @@ class AuthService:
             )
 
         user.hashed_password = get_password_hash(new_password)
-        db.flush()  # lock the user row before its codes, as confirming an email change does
+        _end_sessions(db, user)
         _retire_codes(db, user.id, OTPType.EMAIL_CHANGE)
         db.commit()
         db.refresh(user)
 
         log.info(f"Password changed for user: {user.email}")
-        return user
+        return create_session_token(user)
 
     @staticmethod
     async def resend_otp(
@@ -922,12 +950,8 @@ class AuthService:
             user.google_id = None
         user.email = new_email
         user.is_email_verified = True
-        user.token_version += 1
+        _end_sessions(db, user)
 
-        # Push devices may belong to the sessions just ended; the confirming app registers again.
-        db.query(PushDevice).filter(PushDevice.user_id == user.id).update(
-            {"is_active": False}, synchronize_session=False
-        )
         # Codes and recovery tokens issued to the old address die with it.
         _retire_codes(db, user.id, *OTPType)
         db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).update(

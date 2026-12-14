@@ -3,7 +3,7 @@
     "method": "POST",
     "path": "/auth/me/email/change-confirm",
     "body": {
-      "code": "556496"
+      "code": "711610"
     }
   },
   "status": 200,
@@ -12,7 +12,7 @@
     "message": "Your email address has been changed.",
     "token": "<jwt redacted>",
     "user": {
-      "id": "b4f456b7-3062-4472-96f6-275a85258f77",
+      "id": "fa3ec1d0-c516-4c84-9983-b3a37fd264ec",
       "full_name": "Linked User",
       "email": "linked.new@example.com",
       "phone_number": "+2348000000004",

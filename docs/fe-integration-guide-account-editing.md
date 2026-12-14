@@ -13,8 +13,10 @@ verification**. IDs, emails and phone numbers are fake demo data. All paths are 
 | Artisan "Edit Profile" (name, phone, bio, work details) | `PUT /profiles/artisans/me` |
 | "Change email", step 1 | `POST /auth/me/email/change-request` |
 | "Change email", step 2 | `POST /auth/me/email/change-confirm` |
+| Change password | `POST /auth/change-password` |
+| Forgot password | `POST /auth/forgot-password/...` |
 
-All four need `Authorization: Bearer <token>`.
+All but the forgot-password calls need `Authorization: Bearer <token>`.
 
 ## Profile editing
 
@@ -33,7 +35,7 @@ Update:
 {"full_name": "  Ada Obi  ", "phone_number": "+234 803 123 4567", "bio": "Hello"}
 // response
 {
-  "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
+  "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -44,7 +46,7 @@ Update:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:19:24.659257Z"
+  "created_at": "2026-12-14T18:32:18.171167Z"
 }
 ```
 
@@ -57,7 +59,7 @@ Clearing the bio:
 {"bio": ""}
 // response
 {
-  "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
+  "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -68,7 +70,7 @@ Clearing the bio:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:19:24.659257Z"
+  "created_at": "2026-12-14T18:32:18.171167Z"
 }
 ```
 
@@ -81,7 +83,7 @@ Clearing the bio:
 {"email": "x@example.com"}
 // response
 {
-  "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
+  "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -92,7 +94,7 @@ Clearing the bio:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:19:24.659257Z"
+  "created_at": "2026-12-14T18:32:18.171167Z"
 }
 ```
 
@@ -106,7 +108,7 @@ may be `null`, meaning no limit):
 {"full_name": "Chidi Eze", "phone_number": "08031234568", "bio": "Plumber"}
 // response
 {
-  "id": "a4586f12-e906-43cd-b304-3b769c28afad",
+  "id": "d8123d39-c122-4f9e-8d46-ba34010d1523",
   "full_name": "Chidi Eze",
   "email": "artisan@example.com",
   "phone_number": "08031234568",
@@ -128,7 +130,7 @@ may be `null`, meaning no limit):
   "total_jobs_completed": 0,
   "response_time_avg_minutes": null,
   "acceptance_rate": 0.0,
-  "created_at": "2026-12-14T18:19:24.675140Z"
+  "created_at": "2026-12-14T18:32:18.189254Z"
 }
 ```
 
@@ -190,7 +192,7 @@ number on that account. Sending the unchanged placeholder back is accepted.
 
 ```json
 {
-  "id": "afb5f082-1ea9-4ee1-8680-e200653b2c55",
+  "id": "75985415-a231-4e49-82b8-deb6cfe639bb",
   "full_name": "Google User",
   "email": "googler@example.com",
   "phone_number": "g0123456789",
@@ -201,7 +203,70 @@ number on that account. Sending the unchanged placeholder back is accepted.
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:19:25.244373Z"
+  "created_at": "2026-12-14T18:32:18.788201Z"
+}
+```
+
+### Verified artisans cannot change their name
+
+Once identity verification has passed (`is_verified` is `true` on the artisan profile, including
+artisans verified before verification existed), a different `full_name` is refused on both profile
+routes with `409` and a plain-string `detail`. Show the field read-only with "Contact support to
+change your name" and leave `full_name` out. Sending the current name unchanged is accepted, and
+phone and bio stay editable.
+
+`PUT /profiles/artisans/me` -> **409** (`39-verified-artisan-rename.json`)
+
+```json
+// request
+{"full_name": "Another Name"}
+// response
+{
+  "detail": "Your name can't be changed after identity verification. Contact support to change your name."
+}
+```
+
+`PUT /profiles/customers/me` -> **409** (`40-verified-artisan-rename-as-customer.json`)
+
+```json
+// request
+{"full_name": "Another Name"}
+// response
+{
+  "detail": "Your name can't be changed after identity verification. Contact support to change your name."
+}
+```
+
+`PUT /profiles/artisans/me` -> **200** (`41-verified-artisan-same-name-and-bio.json`)
+
+```json
+// request
+{"full_name": "Checked Artisan", "bio": "Electrician"}
+// response
+{
+  "id": "7327a4cd-725c-4ee4-b081-f92b5f3ed034",
+  "full_name": "Checked Artisan",
+  "email": "checked@example.com",
+  "phone_number": "+2348000000008",
+  "profile_picture_url": null,
+  "bio": "Electrician",
+  "user_type": "artisan",
+  "location_address": null,
+  "service_radius_km": null,
+  "hourly_rate_min": null,
+  "hourly_rate_max": null,
+  "years_of_experience": null,
+  "specialization": "Plumbing",
+  "is_verified": true,
+  "verified_at": null,
+  "verification_status": "verified",
+  "availability_status": "available",
+  "average_rating": 0.0,
+  "total_ratings": 0,
+  "total_jobs_completed": 0,
+  "response_time_avg_minutes": null,
+  "acceptance_rate": 0.0,
+  "created_at": "2026-12-14T18:32:19.876557Z"
 }
 ```
 
@@ -477,14 +542,14 @@ Limits. **Three different 429 shapes**:
 
 ```json
 // request
-{"code": "645840"}
+{"code": "028424"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
+    "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
     "full_name": "Ada Obi",
     "email": "new@example.com",
     "phone_number": "+234 803 123 4567",
@@ -502,14 +567,14 @@ Google-only account keeps its Google sign-in:
 
 ```json
 // request
-{"code": "285725"}
+{"code": "605766"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "afb5f082-1ea9-4ee1-8680-e200653b2c55",
+    "id": "75985415-a231-4e49-82b8-deb6cfe639bb",
     "full_name": "Google User",
     "email": "googler.new@example.com",
     "phone_number": "g0123456789",
@@ -527,14 +592,14 @@ An account with a password that also had Google sign-in linked loses the link:
 
 ```json
 // request
-{"code": "556496"}
+{"code": "711610"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "b4f456b7-3062-4472-96f6-275a85258f77",
+    "id": "fa3ec1d0-c516-4c84-9983-b3a37fd264ec",
     "full_name": "Linked User",
     "email": "linked.new@example.com",
     "phone_number": "+2348000000004",
@@ -590,7 +655,7 @@ Refusals:
 
 ```json
 // request
-{"code": "969555"}
+{"code": "866237"}
 // response
 {
   "detail": {
@@ -622,7 +687,7 @@ working and every further try answers `invalid_code`.
 
 ```json
 {
-  "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
+  "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
   "full_name": "Ada Obi",
   "email": "new@example.com",
   "phone_number": "+234 803 123 4567",
@@ -633,7 +698,7 @@ working and every further try answers `invalid_code`.
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:19:24.659257Z"
+  "created_at": "2026-12-14T18:32:18.171167Z"
 }
 ```
 
@@ -673,7 +738,7 @@ Login afterwards:
   "message": "Login successful",
   "token": "<jwt redacted>",
   "user": {
-    "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
+    "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
     "full_name": "Ada Obi",
     "email": "new@example.com",
     "phone_number": "+234 803 123 4567",
@@ -698,6 +763,122 @@ If you didn't, contact support@workchop.ng straight away.
 
 ---
 Workchop Team
+```
+
+## Passwords end other sessions
+
+A password change or a password reset signs the account out everywhere and deactivates its push
+registrations.
+
+- **Change password** returns a new `token`. Store it before any other request, then register this
+  device for push again. Tell the user their other devices were signed out. Builds that ignore the
+  field still change the password, but their next request is refused and they sign in again.
+- **Reset** returns no token. Send the user to sign in; a session left on any device is refused.
+
+`POST /auth/change-password` -> **400** (`42-change-password-wrong.json`)
+
+```json
+// request
+{"current_password": "not-it-1", "new_password": "Placeholder-pw-2", "confirm_password": "Placeholder-pw-2"}
+// response
+{
+  "detail": "Current password is incorrect"
+}
+```
+
+`POST /auth/change-password` -> **200** (`43-change-password.json`)
+
+```json
+// request
+{"current_password": "Placeholder-pw-1", "new_password": "Placeholder-pw-2", "confirm_password": "Placeholder-pw-2"}
+// response
+{
+  "success": true,
+  "message": "Password changed successfully",
+  "token": "<jwt redacted>"
+}
+```
+
+`GET /profiles/customers/me` -> **401** (`44-change-password-old-token.json`)
+
+```json
+{
+  "detail": "Could not validate credentials"
+}
+```
+
+`GET /profiles/customers/me` -> **401** (`45-change-password-other-device.json`)
+
+```json
+{
+  "detail": "Could not validate credentials"
+}
+```
+
+`GET /profiles/customers/me` -> **200** (`46-change-password-new-token.json`)
+
+```json
+{
+  "id": "885b9911-a4c9-4a00-97f1-a8bc24d8b93b",
+  "full_name": "Keeper User",
+  "email": "keeper@example.com",
+  "phone_number": "+2348000000009",
+  "profile_picture_url": null,
+  "bio": null,
+  "location_address": null,
+  "location_latitude": null,
+  "location_longitude": null,
+  "is_email_verified": true,
+  "is_active": true,
+  "created_at": "2026-12-14T18:32:20.141043Z"
+}
+```
+
+Forgot password:
+
+`POST /auth/forgot-password/send-code` -> **200** (`47-reset-send-code.json`)
+
+```json
+// request
+{"email": "keeper@example.com"}
+// response
+{
+  "success": true,
+  "message": "Password reset code sent to your email"
+}
+```
+
+`POST /auth/forgot-password/verify-code` -> **200** (`48-reset-verify-code.json`)
+
+```json
+// request
+{"email": "keeper@example.com", "code": "790280"}
+// response
+{
+  "success": true,
+  "message": "Code verified successfully",
+  "reset_token": "<reset token redacted>"
+}
+```
+
+`POST /auth/forgot-password/reset` -> **200** (`49-reset-password.json`)
+
+```json
+// request
+{"email": "keeper@example.com", "reset_token": "<reset token redacted>", "new_password": "Placeholder-pw-3", "confirm_password": "Placeholder-pw-3"}
+// response
+{
+  "success": true,
+  "message": "Password reset successfully"
+}
+```
+
+`GET /profiles/customers/me` -> **401** (`50-reset-old-token.json`)
+
+```json
+{
+  "detail": "Could not validate credentials"
+}
 ```
 
 ## Error codes
@@ -726,5 +907,6 @@ Wrong passwords here and on change-password share one budget: 5 per 15 minutes.
 | Old token rejected, new token accepted, old/new login | Yes | tests |
 | Google re-auth and Google sign-in removal | **No: Firebase verification stubbed** | tests |
 | Push registrations deactivated by a change | **No** | tests |
+| Name lock; sessions ended by password change and reset | Yes | tests |
 | Real mail delivery | **No: SMTP stubbed** | not exercised |
 | `503 limiter_unavailable`, `409 request_superseded`, `409` at step 2, code-guess caps | **No** | tests |

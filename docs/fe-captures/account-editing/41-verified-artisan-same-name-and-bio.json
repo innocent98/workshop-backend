@@ -1,0 +1,36 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/profiles/artisans/me",
+    "body": {
+      "full_name": "Checked Artisan",
+      "bio": "Electrician"
+    }
+  },
+  "status": 200,
+  "response": {
+    "id": "7327a4cd-725c-4ee4-b081-f92b5f3ed034",
+    "full_name": "Checked Artisan",
+    "email": "checked@example.com",
+    "phone_number": "+2348000000008",
+    "profile_picture_url": null,
+    "bio": "Electrician",
+    "user_type": "artisan",
+    "location_address": null,
+    "service_radius_km": null,
+    "hourly_rate_min": null,
+    "hourly_rate_max": null,
+    "years_of_experience": null,
+    "specialization": "Plumbing",
+    "is_verified": true,
+    "verified_at": null,
+    "verification_status": "verified",
+    "availability_status": "available",
+    "average_rating": 0.0,
+    "total_ratings": 0,
+    "total_jobs_completed": 0,
+    "response_time_avg_minutes": null,
+    "acceptance_rate": 0.0,
+    "created_at": "2026-12-14T18:32:19.876557Z"
+  }
+}

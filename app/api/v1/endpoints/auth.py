@@ -497,14 +497,15 @@ def change_password(
     db: Session = Depends(get_db),
 ):
     """
-    Change password for authenticated user.
+    Change password for authenticated user. Every earlier session ends; the response carries a
+    new token for this one.
 
     Wrong current passwords are counted per USER (5 per 15 minutes, then 429 ``too_many_attempts``)
     so a stolen token cannot be used to guess the password here.
     """
     _begin_credential_attempt(CHANGE_PASSWORD_SCOPE, current_user)
     try:
-        AuthService.change_password(
+        token = AuthService.change_password(
             db=db,
             user=current_user,
             current_password=body.current_password,
@@ -521,6 +522,7 @@ def change_password(
 
     return ChangePasswordResponse(
         message="Password changed successfully",
+        token=token,
     )
 
 

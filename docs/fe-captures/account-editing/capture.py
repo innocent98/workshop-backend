@@ -30,6 +30,13 @@ n = 0
 c = httpx.Client(timeout=30)
 
 
+def redacted(data):
+    if not isinstance(data, dict):
+        return data
+    hidden = {"token": "<jwt redacted>", "reset_token": "<reset token redacted>"}
+    return {key: hidden.get(key, value) for key, value in data.items()}
+
+
 def save(name, method, path, resp, req_body=None, note=None):
     global n
     n += 1
@@ -37,9 +44,8 @@ def save(name, method, path, resp, req_body=None, note=None):
         body = resp.json()
     except Exception:
         body = resp.text
-    shown = dict(body) if isinstance(body, dict) else body
-    if isinstance(shown, dict) and "token" in shown:
-        shown["token"] = "<jwt redacted>"
+    shown = redacted(body)
+    req_body = redacted(req_body)
     rec = {
         "request": {"method": method, "path": path, "body": req_body},
         "status": resp.status_code,
@@ -124,6 +130,14 @@ def main():
         registration_completed=False,
     )
     spare = mk_user(db, "Spare User", "spare@example.com", "+2348000000007")
+    checked = mk_user(
+        db, "Checked Artisan", "checked@example.com", "+2348000000008", UserType.ARTISAN
+    )
+    db.query(ArtisanProfile).filter(ArtisanProfile.user_id == checked).update(
+        {"is_verified": True, "verification_status": "verified", "verification_method": "dojah"}
+    )
+    mk_user(db, "Keeper User", "keeper@example.com", "+2348000000009")
+    db.commit()
     db.close()
 
     login = call(
@@ -307,6 +321,52 @@ def main():
         if resp.status_code == 429:
             save("request-ip-rate-limit", "POST", REQUEST, resp, None, "per-IP limiter shape")
             break
+
+    # ---- name lock ----
+    hc = bearer(checked)
+    art_me = "/profiles/artisans/me"
+    call("verified-artisan-rename", "PUT", art_me, hc, {"full_name": "Another Name"})
+    call("verified-artisan-rename-as-customer", "PUT", me, hc, {"full_name": "Another Name"})
+    call(
+        "verified-artisan-same-name-and-bio",
+        "PUT",
+        art_me,
+        hc,
+        {"full_name": "Checked Artisan", "bio": "Electrician"},
+    )
+
+    # ---- password change and reset ----
+    reset_rate_limits()
+    who = {"email": "keeper@example.com"}
+    here = c.post(API + "/auth/login", json={**who, "password": PW}).json()["token"]
+    elsewhere = c.post(API + "/auth/login", json={**who, "password": PW}).json()["token"]
+    second = "Placeholder-pw-2"
+    change = {"current_password": PW, "new_password": second, "confirm_password": second}
+    path = "/auth/change-password"
+    bh = {"Authorization": "Bearer " + here}
+    call("change-password-wrong", "POST", path, bh, {**change, "current_password": "not-it-1"})
+    changed = call("change-password", "POST", path, bh, change)
+    call("change-password-old-token", "GET", me, bh)
+    call("change-password-other-device", "GET", me, {"Authorization": "Bearer " + elsewhere})
+    kept = {"Authorization": "Bearer " + changed["token"]}
+    call("change-password-new-token", "GET", me, kept)
+
+    call("reset-send-code", "POST", "/auth/forgot-password/send-code", body=who)
+    verified = call(
+        "reset-verify-code",
+        "POST",
+        "/auth/forgot-password/verify-code",
+        body={**who, "code": last_code()},
+    )
+    third = "Placeholder-pw-3"
+    reset = {
+        **who,
+        "reset_token": verified["reset_token"],
+        "new_password": third,
+        "confirm_password": third,
+    }
+    call("reset-password", "POST", "/auth/forgot-password/reset", body=reset)
+    call("reset-old-token", "GET", me, kept)
 
 
 if __name__ == "__main__":

@@ -37,6 +37,9 @@ router = APIRouter()
 
 PHONE_TAKEN = "Phone number already registered"
 _PHONE_PATTERN = re.compile(r"\+?[0-9 ()-]+")
+NAME_LOCKED = (
+    "Your name can't be changed after identity verification. Contact support to change your name."
+)
 
 
 def _phone_taken(db: Session, phone: str, user_id) -> bool:
@@ -49,8 +52,16 @@ def _apply_identity_changes(
     db: Session, user: User, update: Union[CustomerProfileUpdate, ArtisanProfileUpdate]
 ) -> None:
     """Name, phone and bio: the fields both profile updates share. Email has its own flow."""
-    if update.full_name is not None:
-        user.full_name = update.full_name
+    # Released apps send the name back with every save, so only a real change counts.
+    name = update.full_name
+    if name is not None and name != user.full_name.strip():
+        verified = (
+            db.query(ArtisanProfile.is_verified).filter(ArtisanProfile.user_id == user.id).scalar()
+        )
+        if verified:
+            # A plain string, like the other profile errors: released apps show only that.
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NAME_LOCKED)
+        user.full_name = name
 
     # An unchanged number is left alone: accounts created by Google hold a placeholder.
     phone = update.phone_number

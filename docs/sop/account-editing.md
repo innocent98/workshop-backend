@@ -25,6 +25,8 @@ check and the save returned 500; there was no way to change email.
 | Google link | Removed if the account has a password (it was tied to the old address); kept for Google-only accounts |
 | Notice | Sent to the old address after the change, new address masked |
 | Refused | Admin accounts, unfinished sign-ups |
+| Password change and reset | Both end every session and deactivate push registrations, like an email change. Change returns a new token; reset returns none. Released apps can still change a password and are then signed out |
+| Name lock | A verified artisan (`is_verified`, legacy ones included) cannot change `full_name` on either profile route: `409`, plain string. An unchanged name is accepted because released apps send it with every save |
 
 Two ordering rules to keep: nothing is written before the code mail is sent (a row lock held across
 an `await` can stall the worker), and the user row is locked before its codes. A refusal made
@@ -35,7 +37,7 @@ the presented token (other devices would stay signed in).
 
 ## What's involved
 
-`app/services/auth.py`, `app/api/v1/endpoints/auth.py`, `app/api/v1/endpoints/profiles.py`,
+`app/services/auth.py` (`_end_sessions`), `app/api/v1/endpoints/auth.py`, `app/api/v1/endpoints/profiles.py`,
 `app/api/deps.py`, `app/core/security.py`, `app/schemas/{auth,profile}.py`,
 `app/db/models/{user,otp}.py`, `app/utils/email.py`,
 `app/templates/emails/email_changed.html`, `app/main.py` (rate-limit message), migration
@@ -43,7 +45,8 @@ the presented token (other devices would stay signed in).
 
 ## Verification
 
-`tests/api/test_email_change.py`, `tests/api/test_profile_editing.py`, plus the existing
+`tests/api/test_email_change.py`, `tests/api/test_profile_editing.py`,
+`tests/api/test_password_sessions.py`, plus the existing
 registration, deletion and admin tests. Migration upgrade, downgrade and upgrade on a scratch
 PostGIS database. Live captures in `docs/fe-captures/account-editing/`. Real Firebase and SMTP were
 not exercised.
@@ -59,4 +62,5 @@ accepted again until they expire.
 
 ## Follow-ups
 
+- No admin endpoint changes a name yet, so a support request for one needs database access.
 - Confirm that `support@workchop.ng`, named in the notice mail, is monitored.

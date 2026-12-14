@@ -1,0 +1,14 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/forgot-password/send-code",
+    "body": {
+      "email": "keeper@example.com"
+    }
+  },
+  "status": 200,
+  "response": {
+    "success": true,
+    "message": "Password reset code sent to your email"
+  }
+}

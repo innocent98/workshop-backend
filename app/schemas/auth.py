@@ -241,6 +241,7 @@ class ChangePasswordRequest(BaseModel):
 class ChangePasswordResponse(BaseModel):
     success: bool = True
     message: str
+    token: str
 
 
 # ============================================================================
