@@ -1,7 +1,7 @@
 # SOP: Registration step guards
 
 **What shipped:** tighter preconditions on the sign-up, verification-code, password-recovery and Google
-sign-in endpoints. **Branch:** `fix/registration-step-guards`, PR into `develop`.
+sign-in endpoints. **PR:** #19 (`fix/registration-step-guards` into `develop`).
 
 ## Why
 
