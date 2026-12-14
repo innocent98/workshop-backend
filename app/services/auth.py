@@ -3,6 +3,7 @@ Authentication service layer.
 Business logic for user registration, login, and password recovery.
 """
 
+import ipaddress
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 from uuid import UUID, uuid4
@@ -46,13 +47,18 @@ SIGN_UP_CODE_SCOPE = "register_otp"
 RESET_CODE_SCOPE = "reset_code"
 CODE_GUESS_SCOPE = "code_guesses"
 CODE_ISSUE_SCOPE = "code_issue"
+CODE_GUESS_CLIENT_SCOPE = "code_guesses_client"
+CODE_ISSUE_CLIENT_SCOPE = "code_issue_client"
 
-# Emailed codes are short, so guessing is capped twice: per code (5), and per address or account
-# across every code and client. Issuing a new code does not reset the second budget, and the
-# number of codes is capped too. Budgets are time-boxed: see docs/sop/registration-step-guards.md.
-CODE_WINDOW_SECONDS = 60 * 60
-CODE_GUESSES_PER_WINDOW = 10
-CODES_PER_WINDOW = 5
+# Emailed codes are short, so guessing is capped per code (5) and again across codes: a small
+# budget for each client and a larger one for the address or account, so that one client cannot
+# use up what its owner needs. A new code restores neither. Issued codes are capped the same way.
+# Budgets are time-boxed: see docs/sop/registration-step-guards.md.
+CODE_WINDOW_SECONDS = 24 * 60 * 60
+CODE_GUESSES_PER_CLIENT = 20
+CODE_GUESSES_PER_ADDRESS = 200
+CODES_PER_CLIENT = 10
+CODES_PER_ADDRESS = 100
 
 
 def _step_unavailable() -> HTTPException:
@@ -79,17 +85,72 @@ def _too_many(message: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message)
 
 
-def _require_guess_budget(otp_type: OTPType, owner: str) -> None:
-    key = f"{otp_type.value}:{owner}"
-    if not _take_attempt(CODE_GUESS_SCOPE, key, CODE_GUESSES_PER_WINDOW, CODE_WINDOW_SECONDS):
-        raise _too_many("Too many incorrect attempts. Please try again in about an hour.")
+def _client_bucket(client: str) -> str:
+    """One budget per caller. An IPv6 caller usually holds a whole /64, so that is the unit."""
+    try:
+        address = ipaddress.ip_address(client)
+    except ValueError:
+        return client
+    if address.version == 4:
+        return client
+    if address.ipv4_mapped:
+        return str(address.ipv4_mapped)
+    return str(ipaddress.ip_network((int(address), 64), strict=False))
 
 
-def _require_code_budget(otp_type: OTPType, email: str) -> None:
+def _take_layered(
+    client_scope: str,
+    address_scope: str,
+    owner_key: str,
+    client: str,
+    per_client: int,
+    per_address: int,
+) -> Optional[list[tuple[str, str]]]:
+    """
+    Count against the caller's share first, then the address-wide ceiling. A caller who has used
+    its share stops there, so it cannot eat into the ceiling. Returns what was counted, or None.
+    """
+    layers = [
+        (client_scope, f"{owner_key}|{_client_bucket(client)}", per_client),
+        (address_scope, owner_key, per_address),
+    ]
+    for scope, key, limit in layers:
+        if not _take_attempt(scope, key, limit, CODE_WINDOW_SECONDS):
+            return None
+    return [(scope, key) for scope, key, _ in layers]
+
+
+def _require_guess_budget(otp_type: OTPType, owner: str, client: str) -> None:
+    if not _take_layered(
+        CODE_GUESS_CLIENT_SCOPE,
+        CODE_GUESS_SCOPE,
+        f"{otp_type.value}:{owner}",
+        client,
+        CODE_GUESSES_PER_CLIENT,
+        CODE_GUESSES_PER_ADDRESS,
+    ):
+        raise _too_many("Too many incorrect attempts. Please try again later.")
+
+
+def _require_code_budget(otp_type: OTPType, email: str, client: str) -> list[tuple[str, str]]:
     """Checked before a code is issued, so a refusal leaves the current code usable."""
-    key = f"{otp_type.value}:{email}"
-    if not _take_attempt(CODE_ISSUE_SCOPE, key, CODES_PER_WINDOW, CODE_WINDOW_SECONDS):
-        raise _too_many("Too many codes requested. Please try again in about an hour.")
+    counted = _take_layered(
+        CODE_ISSUE_CLIENT_SCOPE,
+        CODE_ISSUE_SCOPE,
+        f"{otp_type.value}:{email}",
+        client,
+        CODES_PER_CLIENT,
+        CODES_PER_ADDRESS,
+    )
+    if not counted:
+        raise _too_many("Too many codes requested. Please try again later.")
+    return counted
+
+
+def _release_code_budget(counted: list[tuple[str, str]]) -> None:
+    """Give the count back when no code went out."""
+    for scope, key in counted:
+        attempt_limit.release_attempt(scope, key)
 
 
 def _live_code(db: Session, user_id: UUID, otp_type: OTPType) -> Optional[OTP]:
@@ -202,6 +263,7 @@ class AuthService:
         db: Session,
         user_id: str,
         email: str,
+        client: str,
     ) -> bool:
         """
         Step 3a: Send OTP for email verification.
@@ -212,8 +274,7 @@ class AuthService:
         if user.email.lower() != normalized_email:
             raise _step_unavailable()
         uuid_id = user.id
-        _require_code_budget(OTPType.PHONE_VERIFICATION, user.email.lower())
-        issue_key = f"{OTPType.PHONE_VERIFICATION.value}:{user.email.lower()}"
+        counted = _require_code_budget(OTPType.PHONE_VERIFICATION, user.email.lower(), client)
 
         try:
             # Invalidate any existing unused OTPs for this user
@@ -240,7 +301,7 @@ class AuthService:
             success = await send_otp_email(user.email, otp_code, purpose="verification")
             if not success:
                 db.rollback()
-                attempt_limit.release_attempt(CODE_ISSUE_SCOPE, issue_key)  # nothing went out
+                _release_code_budget(counted)  # nothing went out
                 log.error(f"Failed to send verification OTP email to {user.email}")
                 return False
 
@@ -252,7 +313,7 @@ class AuthService:
             raise
         except Exception as e:
             db.rollback()
-            attempt_limit.release_attempt(CODE_ISSUE_SCOPE, issue_key)
+            _release_code_budget(counted)
             log.error(f"Unexpected error while sending verification OTP: {str(e)}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -264,12 +325,13 @@ class AuthService:
         db: Session,
         user_id: str,
         otp_code: str,
+        client: str,
     ) -> User:
         """
         Step 3b: Verify OTP code.
         """
         user = AuthService._registering_user(db, user_id)
-        _require_guess_budget(OTPType.PHONE_VERIFICATION, str(user.id))
+        _require_guess_budget(OTPType.PHONE_VERIFICATION, str(user.id), client)
         otp = _live_code(db, user.id, OTPType.PHONE_VERIFICATION)
 
         if (
@@ -493,12 +555,13 @@ class AuthService:
     async def send_password_reset_code(
         db: Session,
         email: str,
+        client: str,
     ) -> bool:
         """
         Step 1 of password recovery: Send reset code.
         """
         # Counted before the lookup, so registered and unregistered addresses answer alike.
-        _require_code_budget(OTPType.PASSWORD_RESET, email.lower())
+        _require_code_budget(OTPType.PASSWORD_RESET, email.lower(), client)
         user = db.query(User).filter(User.email == email.lower()).first()
         if not user:
             # Don't reveal if email exists or not (security best practice)
@@ -535,13 +598,14 @@ class AuthService:
         db: Session,
         email: str,
         code: str,
+        client: str,
     ) -> str:
         """
         Step 2 of password recovery: Verify reset code.
         Returns reset token if valid.
         """
         # Counted before the lookup, so registered and unregistered addresses answer alike.
-        _require_guess_budget(OTPType.PASSWORD_RESET, email.lower())
+        _require_guess_budget(OTPType.PASSWORD_RESET, email.lower(), client)
         user = db.query(User).filter(User.email == email.lower()).first()
         otp = _live_code(db, user.id, OTPType.PASSWORD_RESET) if user else None
 
@@ -664,6 +728,7 @@ class AuthService:
         db: Session,
         email: str,
         otp_type: str,
+        client: str,
     ) -> bool:
         """
         Resend OTP for verification or password reset.
@@ -679,7 +744,7 @@ class AuthService:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OTP type")
 
         # Counted before the lookup, so registered and unregistered addresses answer alike.
-        _require_code_budget(otp_type_enum, email.lower())
+        _require_code_budget(otp_type_enum, email.lower(), client)
         user = db.query(User).filter(User.email == email.lower()).first()
         if not user:
             # Don't reveal if email exists or not

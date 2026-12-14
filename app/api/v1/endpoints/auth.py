@@ -21,6 +21,7 @@ from fastapi import (
 )
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
+from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_optional_user_id
@@ -153,6 +154,7 @@ async def register_send_otp(
         db=db,
         user_id=body.user_id,
         email=body.email,
+        client=get_remote_address(request),
     )
 
     if not success:
@@ -184,6 +186,7 @@ def register_verify_otp(
         db=db,
         user_id=body.user_id,
         otp_code=body.otp_code,
+        client=get_remote_address(request),
     )
 
     return VerifyOTPResponse(
@@ -415,6 +418,7 @@ async def forgot_password_send_code(
     await AuthService.send_password_reset_code(
         db=db,
         email=body.email,
+        client=get_remote_address(request),
     )
 
     return ForgotPasswordSendCodeResponse(
@@ -442,6 +446,7 @@ def forgot_password_verify_code(
         db=db,
         email=body.email,
         code=body.code,
+        client=get_remote_address(request),
     )
 
     return ForgotPasswordVerifyCodeResponse(
@@ -678,6 +683,7 @@ async def resend_otp(
         db=db,
         email=body.email,
         otp_type=body.type,
+        client=get_remote_address(request),
     )
 
     return ResendOTPResponse(
