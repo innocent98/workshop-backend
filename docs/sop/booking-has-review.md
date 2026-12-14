@@ -1,6 +1,6 @@
 # SOP: server-side "reviewed" state on bookings
 
-PR: `feature/reviews-badge-onboarding` into `develop`; merge after #23 (`feature/account-editing`).
+PR: `feature/reviews-badge-onboarding` into `develop` (#25).
 FE contract: [fe-integration-guide-booking-has-review.md](../fe-integration-guide-booking-has-review.md),
 captures in `docs/fe-captures/booking-has-review/`. App side: same branch name in the `workshop` repo.
 
