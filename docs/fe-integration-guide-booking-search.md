@@ -2,7 +2,8 @@
 
 Base path `/api/v1`. Every body below is copied from the capture files in
 [`docs/fe-captures/booking-flow/`](fe-captures/booking-flow/), produced by `capture.py` against the
-running app (uvicorn) on a scratch PostGIS database migrated with Alembic. All names, ids and phone
+running app (uvicorn) on a scratch PostGIS database migrated with Alembic (15 onwards by
+`capture_radius.py`). All names, ids and phone
 numbers are fake placeholders. Bearer tokens were minted with the app's own signer instead of calling
 `POST /auth/login` (login is not part of this feature).
 
@@ -159,7 +160,52 @@ It is `null` for artisans who never set one, on search results, `GET /profiles/a
 `GET/PUT /profiles/artisans/me` and the availability toggle response. Do not render `null` as `0` or
 prefill a number into the edit form: saving that number would add a limit the artisan did not choose.
 Artisans created before this change keep their stored value (10 by default).
-There is currently no way to send `null` to clear a radius once set (`PUT` ignores a null field).
+
+### Setting and removing it: `PUT /profiles/artisans/me`
+
+Send the two fields **only when the artisan changed the radius field**:
+
+| Body | Effect | Capture |
+|---|---|---|
+| `{"service_radius_km": 25, "service_radius_edited": true}` | set (1 to 100) | 15 |
+| neither key | unchanged | 16 |
+| `{"service_radius_km": null, "service_radius_edited": true}` | limit removed | 17 |
+| `{"service_radius_km": 10}` while unset, no `service_radius_edited` | ignored | 18 |
+
+The last row protects against older app builds, which show 10 when no radius is set and send it back
+with every save. Without `service_radius_edited`, any other number still applies, and `null` still
+clears.
+
+Cleared, 200 (capture 17, shortened):
+
+```json
+{
+  "id": "58b8e17d-2dd7-4a73-97bb-94160901883a",
+  "full_name": "Emeka Radius",
+  "service_radius_km": null
+}
+```
+
+Out of range, 422 (capture 19):
+
+```json
+{
+  "detail": [
+    {
+      "type": "less_than_equal",
+      "loc": [
+        "body",
+        "service_radius_km"
+      ],
+      "msg": "Input should be less than or equal to 100",
+      "input": 101,
+      "ctx": {
+        "le": 100.0
+      }
+    }
+  ]
+}
+```
 
 `PATCH /profiles/artisans/me/availability`, 200 (capture 02):
 
@@ -288,4 +334,5 @@ them. That is covered by a test, not captured.
 | `category_id` + `service_ids` together | no | yes |
 | 422 shapes | yes (07, 08, 14) | 07 |
 | 409 `artisan_unavailable` | yes (12) | yes |
+| Radius set, left alone, cleared, old-app 10 ignored | yes (15 to 19) | yes |
 | `/search/services/availability` | no | yes |

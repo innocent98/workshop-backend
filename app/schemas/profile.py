@@ -84,7 +84,10 @@ class ArtisanProfileUpdate(BaseModel):
     bio: Optional[str] = Field(None, max_length=1000)
     location: Optional[LocationInput] = None
     location_address: Optional[str] = Field(None, max_length=500)
+    # An explicit null removes the limit; leaving the key out changes nothing.
     service_radius_km: Optional[float] = Field(None, ge=1, le=100)
+    # Sent by clients whose radius value is what the artisan actually entered.
+    service_radius_edited: bool = False
     hourly_rate_min: Optional[Decimal] = Field(None, ge=0)
     hourly_rate_max: Optional[Decimal] = Field(None, ge=0)
     years_of_experience: Optional[int] = Field(None, ge=0, le=50)
