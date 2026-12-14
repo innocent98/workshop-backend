@@ -1,0 +1,37 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/profiles/artisans/me",
+    "body": {
+      "full_name": "Chidi Eze",
+      "phone_number": "08031234568",
+      "bio": "Plumber"
+    }
+  },
+  "status": 200,
+  "response": {
+    "id": "3fa01b70-2913-4138-b26a-ddfaf321f121",
+    "full_name": "Chidi Eze",
+    "email": "artisan@example.com",
+    "phone_number": "08031234568",
+    "profile_picture_url": null,
+    "bio": "Plumber",
+    "user_type": "artisan",
+    "location_address": null,
+    "service_radius_km": 10.0,
+    "hourly_rate_min": null,
+    "hourly_rate_max": null,
+    "years_of_experience": null,
+    "specialization": "Plumbing",
+    "is_verified": false,
+    "verified_at": null,
+    "verification_status": "unverified",
+    "availability_status": "available",
+    "average_rating": 0.0,
+    "total_ratings": 0,
+    "total_jobs_completed": 0,
+    "response_time_avg_minutes": null,
+    "acceptance_rate": 0.0,
+    "created_at": "2026-12-14T18:01:25.671189Z"
+  }
+}

@@ -41,7 +41,10 @@ def custom_rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded)
     retry_message = "Please try again later."
 
     # Customize messages based on endpoint
-    if "/login" in path:
+    if "/me/email/" in path:
+        endpoint_name = "email change"
+        retry_message = "Please wait a few minutes before trying again."
+    elif "/login" in path:
         endpoint_name = "login"
         retry_message = "Please wait a few minutes before attempting to log in again."
     elif "/register" in path or "/send-otp" in path or "/verify-otp" in path:

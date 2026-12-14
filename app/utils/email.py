@@ -108,7 +108,7 @@ async def send_otp_email(email: str, otp_code: str, purpose: str = "verification
     Args:
         email: Recipient email address
         otp_code: The 6-digit OTP code
-        purpose: Purpose of OTP (verification or password_reset)
+        purpose: Purpose of OTP (verification, password_reset or email_change)
 
     Returns:
         True if email sent successfully, False otherwise
@@ -119,6 +119,10 @@ async def send_otp_email(email: str, otp_code: str, purpose: str = "verification
             subject = "Password Reset Code - Workchop"
             title = "Reset Your Password"
             message = "Use the code below to reset your password:"
+        elif purpose == "email_change":
+            subject = "Confirm Your New Email - Workchop"
+            title = "Confirm Your New Email"
+            message = "Enter this code in the app to use this address for your account:"
         else:
             subject = "Verify Your Email - Workchop"
             title = "Verify Your Email Address"
@@ -214,6 +218,23 @@ Workchop Team
     except Exception as e:
         logger.error(f"Failed to send welcome email to {email}: {str(e)}")
         return False
+
+
+def send_email_changed_notice(email: str, new_email_masked: str) -> bool:
+    """Tell the previous address that the account moved away from it."""
+    html_content = render_template("email_changed.html", new_email=new_email_masked)
+    text_content = f"""
+Your Workchop email was changed
+
+The email address on your Workchop account was changed to {new_email_masked}.
+
+If you made this change, you don't need to do anything.
+If you didn't, contact support@workchop.ng straight away.
+
+---
+Workchop Team
+"""
+    return send_email_smtp(email, "Your Workchop email was changed", html_content, text_content)
 
 
 def send_booking_notification(

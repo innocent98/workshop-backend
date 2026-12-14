@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/profiles/customers/me",
+    "body": {
+      "full_name": "A"
+    }
+  },
+  "status": 422,
+  "response": {
+    "detail": [
+      {
+        "type": "string_too_short",
+        "loc": [
+          "body",
+          "full_name"
+        ],
+        "msg": "String should have at least 2 characters",
+        "input": "A",
+        "ctx": {
+          "min_length": 2
+        }
+      }
+    ]
+  }
+}

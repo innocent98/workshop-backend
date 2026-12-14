@@ -4,16 +4,20 @@ Business logic for user registration, login, and password recovery.
 """
 
 import ipaddress
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import attempt_limit
 from app.core.logger import log
-from app.core.security import create_access_token, get_password_hash, verify_password
+from app.core.security import create_session_token, get_password_hash, verify_password
 from app.db.models.artisan_profile import ArtisanProfile
 from app.db.models.otp import OTP, OTPType
 from app.db.models.password_reset import PasswordResetToken
@@ -49,6 +53,8 @@ CODE_GUESS_SCOPE = "code_guesses"
 CODE_ISSUE_SCOPE = "code_issue"
 CODE_GUESS_CLIENT_SCOPE = "code_guesses_client"
 CODE_ISSUE_CLIENT_SCOPE = "code_issue_client"
+EMAIL_CHANGE_CODE_SCOPE = "email_change_code"
+EMAIL_UNAVAILABLE = "That email address can't be used. Please try a different one."
 
 # Emailed codes are short, so guessing is capped per code (5) and again across codes: a small
 # budget for each client and a larger one for the address or account, so that one client cannot
@@ -164,6 +170,50 @@ def _live_code(db: Session, user_id: UUID, otp_type: OTPType) -> Optional[OTP]:
         .order_by(OTP.created_at.desc(), OTP.id.desc())
         .first()
     )
+
+
+def _refusal(http_status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=http_status, detail={"code": code, "message": message})
+
+
+def _email_in_use(db: Session, email: str, by_other_than: UUID) -> bool:
+    return (
+        db.query(User.id).filter(func.lower(User.email) == email, User.id != by_other_than).first()
+        is not None
+    )
+
+
+def _retire_codes(db: Session, user_id: UUID, *otp_types: OTPType) -> None:
+    db.query(OTP).filter(
+        OTP.user_id == user_id, OTP.otp_type.in_(otp_types), OTP.is_used.is_(False)
+    ).update({"is_used": True}, synchronize_session=False)
+
+
+def _store_email_change_code(
+    db: Session, user_id: UUID, new_email: str, code: str, credentials: tuple
+) -> None:
+    # The user row is locked before its codes, the same order as confirming, so the two cannot
+    # deadlock.
+    current = (
+        db.query(User.hashed_password, User.token_version)
+        .filter(User.id == user_id)
+        .with_for_update()
+        .one()
+    )
+    if tuple(current) != credentials:  # changed while the mail was being sent
+        db.rollback()
+        raise _refusal(409, "request_superseded", "Your account changed. Please start again.")
+    _retire_codes(db, user_id, OTPType.EMAIL_CHANGE)
+    db.add(
+        OTP(
+            user_id=user_id,
+            otp_code=code,
+            otp_type=OTPType.EMAIL_CHANGE,
+            target_email=new_email,
+            expires_at=calculate_otp_expiry(minutes=10),
+        )
+    )
+    db.commit()
 
 
 class AuthService:
@@ -487,8 +537,7 @@ class AuthService:
                 status_code=status.HTTP_403_FORBIDDEN, detail="Please complete your registration"
             )
 
-        # Generate access token
-        access_token = create_access_token(data={"sub": str(user.id)})
+        access_token = create_session_token(user)
 
         log.info(f"User logged in: {user.email}")
         return access_token, user
@@ -548,8 +597,7 @@ class AuthService:
             db.commit()
             db.refresh(user)
 
-        # Generate access token
-        access_token = create_access_token(data={"sub": str(user.id)})
+        access_token = create_session_token(user)
 
         log.info(f"Google sign-in for user: {user.email} (new: {is_new_user})")
         return access_token, user, is_new_user
@@ -685,6 +733,8 @@ class AuthService:
 
         # Update password
         user.hashed_password = get_password_hash(new_password)
+        db.flush()  # lock the user row before its codes, as confirming an email change does
+        _retire_codes(db, user.id, OTPType.EMAIL_CHANGE)
 
         db.commit()
         db.refresh(user)
@@ -720,6 +770,8 @@ class AuthService:
             )
 
         user.hashed_password = get_password_hash(new_password)
+        db.flush()  # lock the user row before its codes, as confirming an email change does
+        _retire_codes(db, user.id, OTPType.EMAIL_CHANGE)
         db.commit()
         db.refresh(user)
 
@@ -782,3 +834,96 @@ class AuthService:
 
         log.info(f"OTP resent to {email} (type: {otp_type})")
         return success
+
+    @staticmethod
+    async def request_email_change(db: Session, user: User, new_email: str, client: str) -> None:
+        """
+        Send a code to ``new_email``; nothing changes until it is confirmed. The caller has
+        already re-authenticated ``user``.
+        """
+        if user.is_admin:
+            raise _refusal(409, "admin_account", "Admin accounts cannot change email in the app.")
+        if not user.registration_completed:
+            raise _refusal(409, "registration_incomplete", "Please finish signing up first.")
+        if new_email == user.email.lower():
+            raise _refusal(400, "same_email", "That is already your email address.")
+
+        # Counted before the lookup, so asking which addresses are taken is capped as well.
+        # Once for the account, and once for the address the mail goes to.
+        counted = _require_code_budget(OTPType.EMAIL_CHANGE, str(user.id), client)
+        counted += _require_code_budget(OTPType.EMAIL_CHANGE, new_email, client)
+        if _email_in_use(db, new_email, user.id):
+            raise _refusal(409, "email_unavailable", EMAIL_UNAVAILABLE)
+
+        # Send before writing: a row lock held across an await lets a second request on the
+        # same worker block the event loop, so nothing is written until the mail has gone.
+        code = generate_otp()
+        user_id, credentials = user.id, (user.hashed_password, user.token_version)
+        if not await send_otp_email(new_email, code, purpose="email_change"):
+            _release_code_budget(counted)
+            raise _refusal(
+                503,
+                "email_send_failed",
+                "We couldn't send the code. Your email is unchanged. Please try again.",
+            )
+        # Waiting on a row lock must not happen on the event loop.
+        await run_in_threadpool(_store_email_change_code, db, user_id, new_email, code, credentials)
+        log.info(f"Email change code sent for user {user_id}")
+
+    @staticmethod
+    def confirm_email_change(
+        db: Session, user: User, code: str, client: str
+    ) -> Tuple[str, User, str, bool]:
+        """
+        Move the account to the address the code was sent to. Every earlier session ends.
+        Returns the new token, the user, the old address and whether Google sign-in was removed.
+        """
+        _require_guess_budget(OTPType.EMAIL_CHANGE, str(user.id), client)
+        try:
+            return AuthService._apply_email_change(db, user.id, code)
+        except HTTPException:
+            # Release the row lock here, not at request teardown, which needs the event loop.
+            db.rollback()
+            raise
+
+    @staticmethod
+    def _apply_email_change(db: Session, user_id: UUID, code: str) -> Tuple[str, User, str, bool]:
+        user = db.query(User).filter(User.id == user_id).with_for_update().populate_existing().one()
+        otp = _live_code(db, user.id, OTPType.EMAIL_CHANGE)
+
+        if (
+            not otp
+            or not _take_attempt(EMAIL_CHANGE_CODE_SCOPE, str(otp.id))
+            or not secrets.compare_digest(otp.otp_code, code)
+        ):
+            raise _refusal(400, "invalid_code", "That code is not correct.")
+        if is_otp_expired(otp.expires_at):
+            raise _refusal(400, "code_expired", "That code has expired. Please request a new one.")
+
+        new_email, old_email = otp.target_email, user.email
+        if _email_in_use(db, new_email, user.id):
+            raise _refusal(409, "email_unavailable", EMAIL_UNAVAILABLE)
+
+        # A Google link made through the old address must not stay as a second way in. A
+        # Google-only account keeps it: it is the only way that user signs in.
+        google_removed = bool(user.google_id and user.hashed_password)
+        if google_removed:
+            user.google_id = None
+        user.email = new_email
+        user.is_email_verified = True
+        user.token_version += 1
+
+        # Codes and recovery tokens issued to the old address die with it.
+        _retire_codes(db, user.id, *OTPType)
+        db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).update(
+            {"is_used": True}, synchronize_session=False
+        )
+        try:
+            db.commit()
+        except IntegrityError:  # another account took the address a moment ago
+            db.rollback()
+            raise _refusal(409, "email_unavailable", EMAIL_UNAVAILABLE)
+        db.refresh(user)
+
+        log.info(f"Email changed for user {user.id}")
+        return create_session_token(user), user, old_email, google_removed

@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-confirm",
+    "body": {
+      "code": "239847"
+    }
+  },
+  "status": 200,
+  "response": {
+    "success": true,
+    "message": "Your email address has been changed.",
+    "token": "<jwt redacted>",
+    "user": {
+      "id": "c44f30e6-7b33-4361-9169-2b250e9c1852",
+      "full_name": "Google User",
+      "email": "googler.new@example.com",
+      "phone_number": "g0123456789",
+      "user_type": "client",
+      "profile_picture_url": null,
+      "bio": null
+    },
+    "google_sign_in_removed": false
+  },
+  "note": "Firebase verification STUBBED (not verified live against Firebase)"
+}

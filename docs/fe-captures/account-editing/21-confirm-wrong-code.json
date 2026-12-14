@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-confirm",
+    "body": {
+      "code": "000000"
+    }
+  },
+  "status": 400,
+  "response": {
+    "detail": {
+      "code": "invalid_code",
+      "message": "That code is not correct."
+    }
+  }
+}

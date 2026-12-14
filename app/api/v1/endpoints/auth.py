@@ -19,6 +19,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.concurrency import run_in_threadpool
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
 from slowapi.util import get_remote_address
@@ -40,6 +41,10 @@ from app.schemas.auth import (
     CompleteProfileResponse,
     DeleteAccountRequest,
     DeleteAccountResponse,
+    EmailChangeConfirmRequest,
+    EmailChangeConfirmResponse,
+    EmailChangeRequest,
+    EmailChangeRequestResponse,
     ForgotPasswordResetRequest,
     ForgotPasswordResetResponse,
     ForgotPasswordSendCodeRequest,
@@ -70,6 +75,7 @@ from app.schemas.auth import (
 from app.services.account_deletion import DeletionBlocked, delete_account
 from app.services.auth import AuthService
 from app.services.notify import notify_user
+from app.utils.email import send_email_changed_notice
 from app.utils.file_upload import delete_image
 from app.utils.masking import mask_email, mask_phone
 
@@ -526,7 +532,7 @@ DELETE_SCOPE = "account_delete"
 REAUTH_MAX_AGE_SECONDS = 300  # a Google re-auth must come from a sign-in in the last 5 minutes
 
 
-def _deletion_error(code: str, message: str, http_status: int, **extra) -> HTTPException:
+def _coded_error(code: str, message: str, http_status: int, **extra) -> HTTPException:
     return HTTPException(
         status_code=http_status, detail={"code": code, "message": message, **extra}
     )
@@ -542,68 +548,71 @@ def _begin_credential_attempt(scope: str, user: User) -> None:
     try:
         allowed = attempt_limit.begin_attempt(scope, str(user.id), fail_closed=True)
     except attempt_limit.LimiterUnavailable:
-        raise _deletion_error(
+        raise _coded_error(
             "limiter_unavailable",
             "This action is temporarily unavailable. Please try again in a few minutes.",
             status.HTTP_503_SERVICE_UNAVAILABLE,
         )
     if not allowed:
-        raise _deletion_error(
+        raise _coded_error(
             "too_many_attempts",
             "Too many incorrect attempts. Please try again in a few minutes.",
             status.HTTP_429_TOO_MANY_REQUESTS,
         )
 
 
-def _reauthenticate_for_deletion(user: User, body: DeleteAccountRequest) -> None:
+def _reauthenticate(
+    scope: str,
+    user: User,
+    password: Optional[str],
+    google_token: Optional[str],
+    action: str,
+) -> None:
     """Re-authenticate; wrong credentials are also counted per USER (5 per 15 min)."""
-    _begin_credential_attempt(DELETE_SCOPE, user)
+    _begin_credential_attempt(scope, user)
     try:
-        _check_deletion_credentials(user, body)
+        _check_credentials(user, password, google_token, action)
     except HTTPException as exc:
         if not (
             isinstance(exc.detail, dict)
             and exc.detail.get("code") in ("invalid_password", "invalid_reauth")
         ):
-            attempt_limit.release_attempt(DELETE_SCOPE, str(user.id))  # not a bad credential
+            attempt_limit.release_attempt(scope, str(user.id))  # not a bad credential
         raise
     except Exception:
-        attempt_limit.release_attempt(DELETE_SCOPE, str(user.id))
+        attempt_limit.release_attempt(scope, str(user.id))
         raise
     # Correct credential: not a failure (a later 409 blocker must not eat into the budget).
-    attempt_limit.release_attempt(DELETE_SCOPE, str(user.id))
+    attempt_limit.release_attempt(scope, str(user.id))
 
 
-def _check_deletion_credentials(user: User, body: DeleteAccountRequest) -> None:
+def _check_credentials(
+    user: User, password: Optional[str], google_token: Optional[str], action: str
+) -> None:
+    """The account password, or for a Google-only account a fresh Google sign-in."""
     if user.hashed_password:
-        if not body.password:
-            raise _deletion_error(
-                "password_required", "Enter your password to delete your account.", 400
-            )
-        if not verify_password(body.password, user.hashed_password):
-            raise _deletion_error("invalid_password", "The password is incorrect.", 403)
+        if not password:
+            raise _coded_error("password_required", f"Enter your password to {action}.", 400)
+        if not verify_password(password, user.hashed_password):
+            raise _coded_error("invalid_password", "The password is incorrect.", 403)
         return
 
     # Google-only account: needs a FRESH Firebase ID token for the same Google user.
-    if not body.google_token:
-        raise _deletion_error(
-            "reauth_required", "Sign in with Google again to delete your account.", 400
-        )
+    if not google_token:
+        raise _coded_error("reauth_required", f"Sign in with Google again to {action}.", 400)
     try:
-        claims = verify_google_claims(body.google_token)
+        claims = verify_google_claims(google_token)
     except Exception:  # any verification failure is "not re-authenticated", never a 500
-        raise _deletion_error("invalid_reauth", "The Google sign-in could not be verified.", 403)
+        raise _coded_error("invalid_reauth", "The Google sign-in could not be verified.", 403)
     if not user.google_id or claims.get("uid") != user.google_id:
-        raise _deletion_error(
+        raise _coded_error(
             "invalid_reauth", "That Google account does not match this account.", 403
         )
     auth_time = claims.get("auth_time")
     if not isinstance(auth_time, (int, float)) or (
         datetime.now(timezone.utc).timestamp() - auth_time > REAUTH_MAX_AGE_SECONDS
     ):
-        raise _deletion_error(
-            "reauth_required", "Sign in with Google again to delete your account.", 403
-        )
+        raise _coded_error("reauth_required", f"Sign in with Google again to {action}.", 403)
 
 
 @router.delete(
@@ -627,11 +636,11 @@ def delete_my_account(
     accepted/paid/in-progress/disputed bookings, an unfinished withdrawal, or earnings not yet
     withdrawn. Admin accounts cannot be self-deleted.
     """
-    _reauthenticate_for_deletion(current_user, body)
+    _reauthenticate(
+        DELETE_SCOPE, current_user, body.password, body.google_token, "delete your account"
+    )
     if current_user.is_admin:
-        raise _deletion_error(
-            "admin_account", "Admin accounts cannot be deleted from the app.", 409
-        )
+        raise _coded_error("admin_account", "Admin accounts cannot be deleted from the app.", 409)
 
     # Lock the user row so a concurrent request cannot race the checks below.
     user = db.query(User).filter(User.id == current_user.id).with_for_update().one()
@@ -643,7 +652,7 @@ def delete_my_account(
         result = delete_account(db, user)
     except DeletionBlocked as exc:
         blockers = exc.blockers
-        raise _deletion_error(
+        raise _coded_error(
             blockers[0]["code"],
             "Your account cannot be deleted yet: " + " ".join(b["message"] for b in blockers),
             status.HTTP_409_CONFLICT,
@@ -658,6 +667,74 @@ def delete_my_account(
         notify_user(user_id, title, body_text, data)
 
     return DeleteAccountResponse(message="Your account has been deleted.")
+
+
+# ============================================================================
+# EMAIL CHANGE
+# ============================================================================
+
+
+@router.post(
+    "/me/email/change-request",
+    response_model=EmailChangeRequestResponse,
+    summary="Change email, step 1: send a code to the new address",
+)
+@limiter.limit("5/10minutes")
+async def request_email_change(
+    body: EmailChangeRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Re-authenticate as for account deletion, then email a code to the new address.
+    The account keeps its current address until the code is confirmed.
+    """
+    # Password hashing and Google verification block, so they run off the event loop.
+    await run_in_threadpool(
+        _reauthenticate,
+        CHANGE_PASSWORD_SCOPE,  # one password-guess budget for both, not one each
+        current_user,
+        body.password,
+        body.google_token,
+        "change your email",
+    )
+    await AuthService.request_email_change(
+        db=db, user=current_user, new_email=body.new_email, client=get_remote_address(request)
+    )
+    return EmailChangeRequestResponse(
+        message="We sent a 6-digit code to your new email address.",
+        new_email=body.new_email,
+    )
+
+
+@router.post(
+    "/me/email/change-confirm",
+    response_model=EmailChangeConfirmResponse,
+    summary="Change email, step 2: confirm the code",
+)
+@limiter.limit("10/10minutes")
+def confirm_email_change(
+    body: EmailChangeConfirmRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Change the address. Returns a new token: every token issued before stops working.
+    The old address is told about the change.
+    """
+    token, user, old_email, google_removed = AuthService.confirm_email_change(
+        db=db, user=current_user, code=body.code, client=get_remote_address(request)
+    )
+    background_tasks.add_task(send_email_changed_notice, old_email, mask_email(user.email))
+    return EmailChangeConfirmResponse(
+        message="Your email address has been changed.",
+        token=token,
+        user=UserResponse.model_validate(user),
+        google_sign_in_removed=google_removed,
+    )
 
 
 # ============================================================================

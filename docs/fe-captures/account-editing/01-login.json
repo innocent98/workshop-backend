@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/login",
+    "body": {
+      "email": "customer@example.com",
+      "password": "Placeholder-pw-1"
+    }
+  },
+  "status": 200,
+  "response": {
+    "success": true,
+    "message": "Login successful",
+    "token": "<jwt redacted>",
+    "user": {
+      "id": "36e6694e-c951-4de8-b0a4-6936a167972e",
+      "full_name": "Demo Customer",
+      "email": "customer@example.com",
+      "phone_number": "+2348000000001",
+      "user_type": "client",
+      "profile_picture_url": null,
+      "bio": null
+    }
+  }
+}

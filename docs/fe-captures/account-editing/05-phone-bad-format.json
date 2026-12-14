@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/profiles/customers/me",
+    "body": {
+      "phone_number": "not-a-number"
+    }
+  },
+  "status": 400,
+  "response": {
+    "detail": "Enter a valid phone number"
+  }
+}

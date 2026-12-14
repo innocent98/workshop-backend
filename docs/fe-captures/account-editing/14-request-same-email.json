@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "Customer@example.com",
+      "password": "Placeholder-pw-1"
+    }
+  },
+  "status": 400,
+  "response": {
+    "detail": {
+      "code": "same_email",
+      "message": "That is already your email address."
+    }
+  }
+}

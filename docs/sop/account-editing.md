@@ -1,0 +1,59 @@
+# Account editing and email change (2026-12-14)
+
+**What shipped:** name, phone and bio edits for customers and artisans are validated properly, and a
+signed-in user can change their email address. Branch `feature/account-editing`. App side: same
+branch in the `workshop` repository. FE contract: `docs/fe-integration-guide-account-editing.md`.
+
+## Why
+
+PRD "Profile Management": editable name, phone and bio, and "update contact info". The customer
+update accepted a one-character or blank name and any 10-character phone; a number taken between the
+check and the save returned 500; there was no way to change email.
+
+## How
+
+| Area | Decision |
+|---|---|
+| Re-auth | Same helper as account deletion: password, or a Google sign-in under 5 minutes old for Google-only accounts |
+| Password guesses | One budget shared with change-password (5 per 15 min, fails closed) |
+| Code | Existing `otps` table with a new `email_change` type and `target_email`; 10 minutes, 5 tries |
+| Code budgets | The existing layered caller/owner limits, counted per account and per target address, before the in-use lookup |
+| Address in use | `409 email_unavailable`, never says who holds it |
+| Sessions | `users.token_version`; tokens carry `ver`. A change signs out every earlier token and returns a new one. Tokens without `ver` count as 0, so nothing is signed out at deploy |
+| Recovery | Pending codes and reset tokens die on change; password change/reset cancels a pending change |
+| Google link | Removed if the account has a password (it was tied to the old address); kept for Google-only accounts |
+| Notice | Sent to the old address after the change, new address masked |
+| Refused | Admin accounts, unfinished sign-ups |
+
+Two ordering rules to keep: nothing is written before the code mail is sent (a row lock held across
+an `await` can stall the worker), and the user row is locked before its codes. A refusal made
+while holding that lock rolls back at once rather than at request teardown.
+
+Rejected: a separate pending-change table (the OTP table already has the lifecycle); revoking only
+the presented token (other devices would stay signed in).
+
+## What's involved
+
+`app/services/auth.py`, `app/api/v1/endpoints/auth.py`, `app/api/v1/endpoints/profiles.py`,
+`app/api/deps.py`, `app/core/security.py`, `app/schemas/{auth,profile}.py`,
+`app/db/models/{user,otp}.py`, `app/utils/email.py`,
+`app/templates/emails/email_changed.html`, `app/main.py` (rate-limit message), migration
+`alembic/versions/b7d2e9f4a1c6_add_email_change.py`.
+
+## Verification
+
+`tests/api/test_email_change.py`, `tests/api/test_profile_editing.py`, plus the existing
+registration, deletion and admin tests. Migration upgrade, downgrade and upgrade on a scratch
+PostGIS database. Live captures in `docs/fe-captures/account-editing/`. Real Firebase and SMTP were
+not exercised.
+
+## Operate / roll back
+
+Run `alembic upgrade head` before serving the new code (two new columns, one enum value). No new
+settings. To roll back, redeploy the previous image; the columns can stay. `alembic downgrade -1`
+removes them and deletes `email_change` codes; afterwards, tokens issued before an email change are
+accepted again until they expire.
+
+## Follow-ups
+
+- Confirm that `support@workchop.ng`, named in the notice mail, is monitored.

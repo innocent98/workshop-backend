@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/profiles/customers/me",
+    "body": {
+      "bio": ""
+    }
+  },
+  "status": 200,
+  "response": {
+    "id": "36e6694e-c951-4de8-b0a4-6936a167972e",
+    "full_name": "Ada Obi",
+    "email": "customer@example.com",
+    "phone_number": "+234 803 123 4567",
+    "profile_picture_url": null,
+    "bio": null,
+    "location_address": null,
+    "location_latitude": null,
+    "location_longitude": null,
+    "is_email_verified": true,
+    "is_active": true,
+    "created_at": "2026-12-14T18:01:25.649999Z"
+  }
+}

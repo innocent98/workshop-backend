@@ -3,7 +3,7 @@ import uuid
 
 from sqlalchemy import Boolean, Column, DateTime
 from sqlalchemy import Enum as SQLEnum
-from sqlalchemy import Float, String, Text
+from sqlalchemy import Float, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -45,6 +45,9 @@ class User(Base):
     location_address = Column(String(500), nullable=True)
     location_latitude = Column(Float, nullable=True)
     location_longitude = Column(Float, nullable=True)
+
+    # Session tokens carry this number; raising it signs out every token issued before.
+    token_version = Column(Integer, default=0, nullable=False, server_default="0")
 
     # OAuth
     google_id = Column(String(255), unique=True, nullable=True, index=True)

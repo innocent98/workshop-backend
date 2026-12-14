@@ -86,6 +86,9 @@ async def get_current_user(
     if user is None:
         raise credentials_exception
 
+    if payload.get("ver", 0) != user.token_version:
+        raise credentials_exception
+
     # Check if user is active
     if not user.is_active:
         raise HTTPException(

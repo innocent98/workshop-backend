@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/auth/me/email/change-request",
+    "body": {
+      "new_email": "linked.new@example.com",
+      "password": "Placeholder-pw-1"
+    }
+  },
+  "status": 200,
+  "response": {
+    "success": true,
+    "message": "We sent a 6-digit code to your new email address.",
+    "new_email": "linked.new@example.com",
+    "expires_in_seconds": 600,
+    "retry_after": 60
+  }
+}
