@@ -159,7 +159,7 @@ Errors. Note the two different `detail` shapes (string vs list):
 It is `null` for artisans who never set one, on search results, `GET /profiles/artisans/{id}`,
 `GET/PUT /profiles/artisans/me` and the availability toggle response. Do not render `null` as `0` or
 prefill a number into the edit form: saving that number would add a limit the artisan did not choose.
-Artisans created before this change keep their stored value (10 by default).
+New artisans have no radius, and the migration clears existing 10 km values (the old default).
 
 ### Setting and removing it: `PUT /profiles/artisans/me`
 

@@ -29,24 +29,33 @@ a coverage radius. The radius was stored but never read, and several parameters 
 | Area | Decision | Rejected |
 |---|---|---|
 | Unavailable artisans | Hidden from lists and not bookable (owner decision 2026-12-14). Public profile still loads | Label only |
-| Unset radius | Column made nullable and its default dropped, so "unset" can exist. **Existing rows keep their value**: a stored 10 cannot be told apart from a chosen one | Backfilling every 10 to `NULL` (would erase real choices); treating 10 as unset in code |
+| Unset radius | Column made nullable and its default dropped. The migration also clears every stored 10 km, the old column default (owner decision 2026-12-14). A 10 an artisan did choose cannot be told apart and is cleared too | Keeping existing values (leaves a limit nobody chose); treating 10 as unset in code |
 | Radius and booking | The radius filters lists only; `POST /bookings` does not enforce it | Refusing out-of-range bookings (not requested) |
 | Availability check | Plain read, no lock: a toggle racing a booking is harmless | `FOR SHARE` on the profile |
 | Removing a radius | Explicit `null` clears; an absent key changes nothing | A separate delete endpoint |
 | Older app builds | They show 10 for an unset radius and always send it. A 10 without `service_radius_edited` is ignored while the radius is unset | Trusting it (any profile save would add a limit); ignoring every unflagged radius (old builds could never change one) |
 
 ## Operate / roll back
-- Deploy runs `alembic upgrade head`. Round trip verified on scratch PostGIS.
-- Downgrade fills `NULL` radii with 10 and restores `NOT NULL DEFAULT 10`.
+- Deploy runs `alembic upgrade head`, before the new code serves traffic.
+- **The upgrade changes data:** `service_radius_km = 10` becomes `NULL` for every artisan.
+- Downgrade fills every `NULL` radius with 10 and restores `NOT NULL DEFAULT 10`. That brings the
+  cleared rows back, and also gives 10 to artisans who had no radius for any other reason.
 - **Check `alembic heads` is single when merging beside another branch that adds a migration**; this
   one follows `a4c8e2f6b1d9`.
-- To clear old default radii on a test database:
-  `UPDATE artisan_profiles SET service_radius_km = NULL WHERE service_radius_km = 10;`
 
 ## Verification
 `tests/api/test_artisan_search.py` (20 tests; 9 failed before the change), plus
 `test_artisan_radius_update.py` (10 tests; 2 failed before the radius fix),
 `test_booking_account_races.py` and `test_response_time.py`. Live captures as above.
+
+Migration round trip on scratch PostGIS, single head:
+
+| Step | chosen 10 | chosen 25 | untouched default | new artisan | column |
+|---|---|---|---|---|---|
+| before | 10 | 25 | 10 | - | `NOT NULL DEFAULT 10` |
+| upgrade | NULL | 25 | NULL | NULL | nullable, no default |
+| downgrade | 10 | 25 | 10 | 10 | `NOT NULL DEFAULT 10` |
+| upgrade again | NULL | 25 | NULL | NULL | nullable, no default |
 
 ## Follow-ups
 - Older app builds cannot remove a radius, and cannot set exactly 10 km on an unset one. Drop the

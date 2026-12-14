@@ -16,13 +16,16 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Existing values are kept: a stored 10 km cannot be told apart from a chosen one.
     op.alter_column(
         "artisan_profiles",
         "service_radius_km",
         existing_type=sa.Float(),
         nullable=True,
         server_default=None,
+    )
+    # 10 km was the column default, so it is treated as never chosen.
+    op.execute(
+        "UPDATE artisan_profiles SET service_radius_km = NULL WHERE service_radius_km = 10.0"
     )
 
 
