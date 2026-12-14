@@ -1,0 +1,30 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/notifications",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "notifications": [
+      {
+        "id": 1,
+        "title": "Payment received",
+        "body": "Client has paid for a booking. You can now start the job.",
+        "event_type": "payment_success",
+        "payload": {
+          "event": "payment_success",
+          "booking_id": "1"
+        },
+        "is_read": false,
+        "read_at": null,
+        "created_at": "2026-12-14T17:37:17.393429Z"
+      }
+    ],
+    "total": 1,
+    "unread_count": 1,
+    "page": 1,
+    "page_size": 20
+  },
+  "note": "artisan token"
+}

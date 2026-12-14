@@ -32,6 +32,14 @@ def _charge(payment, **overrides):
     return data
 
 
+def _recipients(notifications):
+    return sorted((n["user_id"], n["data"]["event"]) for n in notifications)
+
+
+def _paid_notifications(artisan_id, customer_id):
+    return sorted([(str(artisan_id), "payment_success"), (str(customer_id), "payment_confirmed")])
+
+
 def test_charge_success_marks_paid_and_notifies(db, notifications):
     artisan, booking, payment = _setup(db)
     result = svc.apply_charge_success(db, payment.payment_reference, _charge(payment))
@@ -42,8 +50,23 @@ def test_charge_success_marks_paid_and_notifies(db, notifications):
     assert payment.payment_method == PaymentMethod.CARD
     assert payment.paid_at is not None
     assert booking.status == BookingStatus.PAID
-    assert len(notifications) == 1
-    assert notifications[0]["user_id"] == str(artisan.id)
+    assert _recipients(notifications) == _paid_notifications(artisan.id, booking.customer_id)
+
+
+def test_a_notification_that_cannot_be_queued_does_not_affect_settlement(db, monkeypatch):
+    _, booking, payment = _setup(db)
+
+    def broker_down(**kwargs):
+        raise ConnectionError("broker down")
+
+    monkeypatch.setattr("app.services.notify.send_push_notification.delay", broker_down)
+
+    result = svc.apply_charge_success(db, payment.payment_reference, _charge(payment))
+
+    assert result.outcome == svc.OUTCOME_PROCESSED
+    db.refresh(payment), db.refresh(booking)
+    assert payment.status == PaymentStatus.SUCCESS
+    assert booking.status == BookingStatus.PAID
 
 
 def test_charge_success_is_idempotent(db, notifications):
@@ -57,7 +80,7 @@ def test_charge_success_is_idempotent(db, notifications):
     assert second.outcome == svc.OUTCOME_ALREADY
     db.refresh(payment)
     assert payment.paid_at == paid_at
-    assert len(notifications) == 1  # no second notification
+    assert len(notifications) == 2  # one per party, no repeat
 
 
 def test_unknown_paystack_channels_do_not_raise(db):
@@ -328,7 +351,7 @@ def test_settlement_committed_between_probe_and_lock_is_seen_as_already_settled(
     db.refresh(payment), db.refresh(booking)
     assert payment.status == PaymentStatus.SUCCESS
     assert payment.needs_refund is False
-    assert len(notifications) == 1  # settled once, notified once
+    assert len(notifications) == 2  # settled once, each party notified once
 
 
 def test_second_checkout_settled_between_probe_and_lock_is_flagged_duplicate(

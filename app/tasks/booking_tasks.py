@@ -10,7 +10,7 @@ from app.core.logger import logger
 from app.db.models.booking import Booking, BookingStatus
 from app.db.models.booking_progress_log import BookingProgressLog
 from app.db.session import SessionLocal
-from app.services.notify import notify_user
+from app.services.notify import notify_user, request_review
 
 AUTO_CONFIRM_LOG_NOTE = (
     "Completion automatically confirmed: the client did not confirm or dispute "
@@ -80,6 +80,7 @@ def auto_confirm_due_bookings(db: Session, now: Optional[datetime] = None) -> in
                 "automatically confirmed.",
                 data,
             )
+            request_review(db, booking_id, customer_id)
 
     return confirmed_total
 

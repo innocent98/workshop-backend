@@ -33,6 +33,7 @@ from app.schemas.booking import (
     NegotiateResponseRequest,
     RejectBookingRequest,
 )
+from app.services.notify import request_review
 from app.services.response_time import record_acceptance
 from app.tasks.notification_tasks import send_push_notification
 from app.utils.booking_reference import generate_booking_reference
@@ -1117,6 +1118,7 @@ def confirm_booking_completion(
             detail="Completion is disputed and cannot be confirmed",
         )
 
+    first_confirmation = booking.completion_confirmed_by_client_at is None
     booking.completion_confirmed_by_client_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(booking)
@@ -1126,6 +1128,8 @@ def confirm_booking_completion(
         "Client confirmed job completion.",
         {"booking_id": str(booking.id), "event": "completion_confirmed"},
     )
+    if first_confirmation:
+        request_review(db, booking.id, booking.customer_id)
     return _booking_to_response(booking, db)
 
 
