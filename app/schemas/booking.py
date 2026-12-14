@@ -288,6 +288,9 @@ class BookingResponse(BaseModel):
     rejection_reason: Optional[str]
     created_at: datetime
     updated_at: datetime
+    # True when the signed-in customer has reviewed this job. Always false for the artisan, so a
+    # hidden review cannot be probed for.
+    has_review: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

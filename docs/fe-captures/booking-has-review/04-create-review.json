@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/reviews",
+    "body": {
+      "booking_id": 1,
+      "rating": 4.5,
+      "review_text": "Neat work and on time.",
+      "is_anonymous": false
+    }
+  },
+  "status": 201,
+  "response": {
+    "id": 1,
+    "booking_id": 1,
+    "customer_id": "c1ad9534-346d-40a4-8313-9fdc6f0d1a20",
+    "artisan_id": "1e6c5823-2c8c-43a0-bd8e-49ca82b392fc",
+    "rating": 4.5,
+    "review_text": "Neat work and on time.",
+    "is_anonymous": false,
+    "is_flagged": false,
+    "artisan_response": null,
+    "artisan_responded_at": null,
+    "created_at": "2026-12-14T19:20:09.948079Z",
+    "updated_at": "2026-12-14T19:20:09.948079Z",
+    "customer_name": "Capture Customer",
+    "artisan_name": "Capture Artisan"
+  }
+}
