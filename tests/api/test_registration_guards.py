@@ -659,12 +659,12 @@ def test_codes_for_an_address_are_capped_across_clients(client, db, mail):
     assert len(mail) == 100
 
 
-def test_addresses_in_one_ipv6_network_share_a_budget(client, db, mail):
+def test_addresses_in_one_ipv6_site_share_a_budget(client, db, mail):
     for n in range(10):
-        ip = f"2001:db8:1:2::{n + 1:x}"
+        ip = f"2001:db8:1:{n:x}::1"  # a different /64 each time, all in one /48
         assert _send_code(client, "nobody@example.com", ip=ip).status_code == 200
-    assert _send_code(client, "nobody@example.com", ip="2001:db8:1:2:ffff::1").status_code == 429
-    assert _send_code(client, "nobody@example.com", ip="2001:db8:1:3::1").status_code == 200
+    assert _send_code(client, "nobody@example.com", ip="2001:db8:1:ffff::1").status_code == 429
+    assert _send_code(client, "nobody@example.com", ip="2001:db8:2::1").status_code == 200
 
 
 def test_code_checks_refuse_alike_when_attempts_cannot_be_counted(client, db, mail, monkeypatch):

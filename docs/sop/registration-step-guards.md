@@ -29,7 +29,7 @@ Verification and recovery codes now come from `secrets`.
 ### Code limits
 
 Both flows (sign-up verification and password recovery), counted in Redis; 503 if it cannot count.
-A *client* is the caller's IP address (the whole /64 for IPv6), as the rate limiter sees it.
+A *client* is the caller's IP address (the whole /48 for IPv6), as the rate limiter sees it.
 
 | Layer | Limit | Reset by a new code? | When used up |
 |---|---|---|---|

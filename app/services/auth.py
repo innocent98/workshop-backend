@@ -86,7 +86,10 @@ def _too_many(message: str) -> HTTPException:
 
 
 def _client_bucket(client: str) -> str:
-    """One budget per caller. An IPv6 caller usually holds a whole /64, so that is the unit."""
+    """
+    One budget per caller. An IPv6 caller can easily hold a whole /48, so that is the unit.
+    The budget is per email address as well, so sharing a network costs other users nothing.
+    """
     try:
         address = ipaddress.ip_address(client)
     except ValueError:
@@ -95,7 +98,7 @@ def _client_bucket(client: str) -> str:
         return client
     if address.ipv4_mapped:
         return str(address.ipv4_mapped)
-    return str(ipaddress.ip_network((int(address), 64), strict=False))
+    return str(ipaddress.ip_network((int(address), 48), strict=False))
 
 
 def _take_layered(
