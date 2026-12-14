@@ -53,7 +53,7 @@ not exercised.
 
 ## Operate / roll back
 
-Built on `feature/booking-flow-gaps`; merge after it. The migration follows its `b7d2e9f4a1c6`.
+The migration follows `b7d2e9f4a1c6` (optional service radius).
 
 Run `alembic upgrade head` before serving the new code (two new columns, one enum value). No new
 settings. To roll back, redeploy the previous image; the columns can stay. `alembic downgrade -1`

@@ -1,0 +1,82 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/notifications",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "notifications": [
+      {
+        "id": 7,
+        "title": "How did your job go?",
+        "body": "Rate your artisan to help other customers choose.",
+        "event_type": "review_request",
+        "payload": {
+          "event": "review_request",
+          "booking_id": "1"
+        },
+        "is_read": false,
+        "read_at": null,
+        "created_at": "2026-12-14T17:37:19.955793Z"
+      },
+      {
+        "id": 5,
+        "title": "Job completed",
+        "body": "The artisan marked your job as completed. Please confirm completion.",
+        "event_type": "booking_completed",
+        "payload": {
+          "event": "booking_completed",
+          "booking_id": "1"
+        },
+        "is_read": false,
+        "read_at": null,
+        "created_at": "2026-12-14T17:37:19.931254Z"
+      },
+      {
+        "id": 4,
+        "title": "New job progress",
+        "body": "Artisan posted a new progress update on your booking.",
+        "event_type": "progress_logged",
+        "payload": {
+          "event": "progress_logged",
+          "booking_id": "1"
+        },
+        "is_read": false,
+        "read_at": null,
+        "created_at": "2026-12-14T17:37:19.912411Z"
+      },
+      {
+        "id": 3,
+        "title": "Job started",
+        "body": "The artisan has started your job.",
+        "event_type": "booking_started",
+        "payload": {
+          "event": "booking_started",
+          "booking_id": "1"
+        },
+        "is_read": false,
+        "read_at": null,
+        "created_at": "2026-12-14T17:37:19.869003Z"
+      },
+      {
+        "id": 2,
+        "title": "Payment confirmed",
+        "body": "We received your payment. The artisan can now start the job.",
+        "event_type": "payment_confirmed",
+        "payload": {
+          "event": "payment_confirmed",
+          "booking_id": "1"
+        },
+        "is_read": false,
+        "read_at": null,
+        "created_at": "2026-12-14T17:37:17.425337Z"
+      }
+    ],
+    "total": 5,
+    "unread_count": 5,
+    "page": 1,
+    "page_size": 20
+  },
+  "note": "customer token"
+}

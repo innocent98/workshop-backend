@@ -206,6 +206,12 @@ def apply_charge_success(db: Session, reference: str, data: dict) -> ChargeResul
             "Client has paid for a booking. You can now start the job.",
             {"booking_id": str(booking.id), "event": "payment_success"},
         )
+        notify_user(
+            booking.customer_id,
+            "Payment confirmed",
+            "We received your payment. The artisan can now start the job.",
+            {"booking_id": str(booking.id), "event": "payment_confirmed"},
+        )
     return ChargeResult(OUTCOME_PROCESSED, payment, booking)
 
 

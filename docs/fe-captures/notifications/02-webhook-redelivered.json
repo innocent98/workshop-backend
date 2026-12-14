@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/payments/webhook",
+    "body": {
+      "event": "charge.success",
+      "data": {
+        "reference": "PAYCAPTURE1",
+        "status": "success",
+        "amount": 1000000,
+        "currency": "NGN",
+        "channel": "card"
+      }
+    }
+  },
+  "status": 200,
+  "response": {
+    "status": "success",
+    "message": "Payment already processed"
+  }
+}
