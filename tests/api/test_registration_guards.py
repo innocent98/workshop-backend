@@ -21,6 +21,8 @@ from tests.factories import make_service, make_user
 BASE = "/api/v1/auth"
 PW = "First-password-1"
 OTHER_PW = "Other-password-2"
+OWNER_IP = "203.0.113.10"
+ATTACKER_IP = "198.51.100.66"
 
 
 @pytest.fixture(autouse=True)
@@ -31,6 +33,17 @@ def no_rate_limit():
         redis_client.delete(key)
     yield
     limiter.enabled = True
+
+
+@pytest.fixture(autouse=True)
+def client_address(monkeypatch):
+    """Requests may name the address they come from; the default is the owner's."""
+    monkeypatch.setattr(
+        auth_endpoints,
+        "get_remote_address",
+        lambda request: request.headers.get("x-test-client", OWNER_IP),
+        raising=False,
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -448,8 +461,20 @@ def _request_reset(client, email):
     assert res.status_code == 200
 
 
-def _check_code(client, email, code):
-    return client.post(f"{BASE}/forgot-password/verify-code", json={"email": email, "code": code})
+def _from(ip):
+    return {"x-test-client": ip}
+
+
+def _other_clients(count):
+    return [f"192.0.2.{n}" for n in range(1, count + 1)]
+
+
+def _check_code(client, email, code, ip=OWNER_IP):
+    return client.post(
+        f"{BASE}/forgot-password/verify-code",
+        json={"email": email, "code": code},
+        headers=_from(ip),
+    )
 
 
 def test_password_recovery_sequence(client, db, mail):
@@ -485,7 +510,7 @@ def test_guessing_one_reset_code_stays_capped(client, db, mail):
 
 def test_a_new_reset_code_does_not_restore_the_guess_budget(client, db, mail):
     user = account(db)
-    for _ in range(2):
+    for _ in range(4):
         _request_reset(client, user.email)
         for _ in range(5):
             assert _check_code(client, user.email, wrong(mail[-1]["code"])).status_code == 400
@@ -496,7 +521,7 @@ def test_a_new_reset_code_does_not_restore_the_guess_budget(client, db, mail):
 
 def test_a_new_sign_up_code_does_not_restore_the_guess_budget(client, db, mail):
     user_id = personal_info(client)
-    for _ in range(2):
+    for _ in range(4):
         assert send_otp(client, user_id).status_code == 200
         for _ in range(5):
             assert verify_otp(client, user_id, wrong(mail[-1]["code"])).status_code == 400
@@ -509,36 +534,38 @@ def _resend(client, email, otp_type):
     return client.post(f"{BASE}/resend-otp", json={"email": email, "type": otp_type})
 
 
-def _send_code(client, email):
-    return client.post(f"{BASE}/forgot-password/send-code", json={"email": email})
+def _send_code(client, email, ip=OWNER_IP):
+    return client.post(
+        f"{BASE}/forgot-password/send-code", json={"email": email}, headers=_from(ip)
+    )
 
 
 def test_reset_codes_are_capped_alike_for_any_address(client, db, mail):
     user = account(db)
 
     def answers(email):
-        replies = [_send_code(client, email) for _ in range(5)]
+        replies = [_send_code(client, email) for _ in range(10)]
         replies.append(_send_code(client, email))
         replies.append(_resend(client, email, "password_reset"))  # shares the same cap
         return [(res.status_code, res.json()) for res in replies]
 
     known = answers(user.email)
-    assert [code for code, _ in known] == [200] * 5 + [429, 429]
+    assert [code for code, _ in known] == [200] * 10 + [429, 429]
     assert answers("nobody@example.com") == known
-    assert len(mail) == 5
+    assert len(mail) == 10
     # The refused requests left the last code usable.
     assert _check_code(client, user.email, mail[-1]["code"]).status_code == 200
 
 
 def test_sign_up_codes_are_capped_across_both_routes(client, db, mail):
     user_id = personal_info(client)
-    for _ in range(3):
+    for _ in range(6):
         assert send_otp(client, user_id).status_code == 200
-    for _ in range(2):
+    for _ in range(4):
         assert _resend(client, "new@example.com", "phone_verification").status_code == 200
     assert send_otp(client, user_id).status_code == 429
     assert _resend(client, "new@example.com", "phone_verification").status_code == 429
-    assert len(mail) == 5
+    assert len(mail) == 10
     assert verify_otp(client, user_id, mail[-1]["code"]).status_code == 200
 
 
@@ -550,14 +577,14 @@ def test_a_code_that_was_not_sent_does_not_count(client, db, mail, monkeypatch):
 
     with monkeypatch.context() as patch:
         patch.setattr("app.services.auth.send_otp_email", undeliverable)
-        for _ in range(6):
+        for _ in range(11):
             assert send_otp(client, user_id).status_code == 500
     assert send_otp(client, user_id).status_code == 200
 
 
 def _let_the_window_pass():
     keys = list(redis_client.scan_iter("attempts:*"))
-    assert keys and all(0 < redis_client.ttl(key) <= 3600 for key in keys)
+    assert keys and all(0 < redis_client.ttl(key) <= 24 * 3600 for key in keys)
     for key in keys:
         redis_client.pexpire(key, 1)
     time.sleep(0.05)
@@ -565,9 +592,9 @@ def _let_the_window_pass():
 
 def test_the_owner_can_recover_after_the_window(client, db, mail):
     user = account(db)
-    for _ in range(5):
+    for _ in range(10):
         _request_reset(client, user.email)
-    for _ in range(11):
+    for _ in range(21):
         _check_code(client, user.email, wrong(mail[-1]["code"]))
     assert _check_code(client, user.email, mail[-1]["code"]).status_code == 429
     assert _send_code(client, user.email).status_code == 429
@@ -584,12 +611,60 @@ def test_reset_code_answers_match_for_unregistered_addresses(client, db, mail):
     guess = wrong(mail[-1]["code"])
 
     def answers(email):
-        replies = [_check_code(client, email, guess) for _ in range(12)]
+        replies = [_check_code(client, email, guess) for _ in range(22)]
         return [(res.status_code, res.json()) for res in replies]
 
     known = answers(user.email)
-    assert [code for code, _ in known] == [400] * 10 + [429, 429]
+    assert [code for code, _ in known] == [400] * 20 + [429, 429]
     assert answers("nobody@example.com") == known
+
+
+def test_one_client_cannot_block_the_owners_code_checks(client, db, mail):
+    user = account(db)
+    _request_reset(client, user.email)
+    for _ in range(40):
+        _check_code(client, user.email, wrong(mail[-1]["code"]), ip=ATTACKER_IP)
+    assert _check_code(client, user.email, "000000", ip=ATTACKER_IP).status_code == 429
+
+    _request_reset(client, user.email)
+    assert _check_code(client, user.email, mail[-1]["code"]).status_code == 200
+
+
+def test_one_client_cannot_block_the_owners_code_requests(client, db, mail):
+    user = account(db)
+    replies = [_send_code(client, user.email, ip=ATTACKER_IP).status_code for _ in range(30)]
+    assert replies == [200] * 10 + [429] * 20
+    assert _send_code(client, user.email).status_code == 200
+
+
+def test_guesses_against_an_address_are_capped_across_clients(client, db, mail):
+    email = "nobody@example.com"
+    first, *rest, last = _other_clients(11)
+    # A refused client stops counting against the address.
+    replies = [_check_code(client, email, "123456", ip=first).status_code for _ in range(50)]
+    assert replies == [400] * 20 + [429] * 30
+    for ip in rest:
+        for _ in range(20):
+            assert _check_code(client, email, "123456", ip=ip).status_code == 400
+    assert _check_code(client, email, "123456", ip=last).status_code == 429
+
+
+def test_codes_for_an_address_are_capped_across_clients(client, db, mail):
+    user = account(db)
+    first, *rest, last = _other_clients(11)
+    for ip in [first, *rest]:
+        for _ in range(10):
+            assert _send_code(client, user.email, ip=ip).status_code == 200
+    assert _send_code(client, user.email, ip=last).status_code == 429
+    assert len(mail) == 100
+
+
+def test_addresses_in_one_ipv6_site_share_a_budget(client, db, mail):
+    for n in range(10):
+        ip = f"2001:db8:1:{n:x}::1"  # a different /64 each time, all in one /48
+        assert _send_code(client, "nobody@example.com", ip=ip).status_code == 200
+    assert _send_code(client, "nobody@example.com", ip="2001:db8:1:ffff::1").status_code == 429
+    assert _send_code(client, "nobody@example.com", ip="2001:db8:2::1").status_code == 200
 
 
 def test_code_checks_refuse_alike_when_attempts_cannot_be_counted(client, db, mail, monkeypatch):
