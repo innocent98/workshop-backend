@@ -119,6 +119,9 @@ Status 200. Stats afterwards (capture 07) still show `"response_time_avg_minutes
 
 ### What customers see
 
+> These bodies were captured while the radius defaulted to 10. It now has no default and can be
+> `null`; see `fe-integration-guide-booking-search.md`.
+
 Public profile of the artisan above (capture 08, status 200):
 
 ```json

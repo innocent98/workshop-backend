@@ -73,6 +73,9 @@ def _raise_if_phone_conflict(exc: Exception) -> None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=PHONE_TAKEN)
 
 
+OLD_APP_RADIUS_PREFILL_KM = 10
+
+
 def _format_coordinates_address(latitude: float, longitude: float) -> str:
     """Build a readable fallback address from coordinates."""
     return f"{latitude:.5f}, {longitude:.5f}"
@@ -278,8 +281,15 @@ def update_my_artisan_profile(
         # Update other fields
         if profile_update.location_address is not None:
             artisan_profile.location_address = profile_update.location_address
-        if profile_update.service_radius_km is not None:
-            artisan_profile.service_radius_km = profile_update.service_radius_km
+        if "service_radius_km" in profile_update.model_fields_set:
+            # Older app builds show 10 when no radius is set and send it back on every save.
+            old_prefill = (
+                not profile_update.service_radius_edited
+                and profile_update.service_radius_km == OLD_APP_RADIUS_PREFILL_KM
+                and artisan_profile.service_radius_km is None
+            )
+            if not old_prefill:
+                artisan_profile.service_radius_km = profile_update.service_radius_km
         if profile_update.hourly_rate_min is not None:
             artisan_profile.hourly_rate_min = profile_update.hourly_rate_min
         if profile_update.hourly_rate_max is not None:

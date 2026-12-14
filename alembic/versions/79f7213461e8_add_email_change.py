@@ -1,7 +1,7 @@
 """add email change codes and session token version
 
-Revision ID: b7d2e9f4a1c6
-Revises: a4c8e2f6b1d9
+Revision ID: 79f7213461e8
+Revises: b7d2e9f4a1c6
 Create Date: 2026-12-14
 
 """
@@ -12,8 +12,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "b7d2e9f4a1c6"
-down_revision: Union[str, None] = "a4c8e2f6b1d9"
+revision: str = "79f7213461e8"
+down_revision: Union[str, None] = "b7d2e9f4a1c6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

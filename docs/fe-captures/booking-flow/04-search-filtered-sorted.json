@@ -1,0 +1,54 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/search/artisans?latitude=6.5&longitude=3.35&radius_km=100&verified_only=true&min_rating=4&min_hourly_rate=2000&max_hourly_rate=5000&sort_by=rating&sort_order=desc&service_ids=1&page_size=100",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "results": [
+      {
+        "id": "ee8fece9-2492-4d8e-b0c7-60ce16e1f2df",
+        "full_name": "Ada Nearby",
+        "profile_picture": null,
+        "location_address": "Placeholder area, Lagos",
+        "service_radius_km": null,
+        "hourly_rate_min": "3000.00",
+        "hourly_rate_max": "6000.00",
+        "years_of_experience": null,
+        "specialization": null,
+        "is_verified": true,
+        "availability_status": "available",
+        "average_rating": 4.6,
+        "total_ratings": 12,
+        "total_jobs_completed": 0,
+        "response_time_avg_minutes": 12,
+        "acceptance_rate": 0.0,
+        "distance_km": 1.0,
+        "services": [
+          "Plumbing"
+        ],
+        "category_name": "Home repairs",
+        "portfolio_sample": null
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "page_size": 100,
+    "total_pages": 1,
+    "search_location": {
+      "latitude": 6.5,
+      "longitude": 3.35
+    },
+    "filters_applied": {
+      "radius_km": 100.0,
+      "verified_only": true,
+      "service_ids": [
+        1
+      ],
+      "min_hourly_rate": 2000.0,
+      "max_hourly_rate": 5000.0,
+      "min_rating": 4.0
+    }
+  }
+}

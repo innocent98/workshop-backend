@@ -1,0 +1,35 @@
+{
+  "request": {
+    "method": "PUT",
+    "path": "/api/v1/profiles/artisans/me",
+    "body": {
+      "bio": "Placeholder bio"
+    }
+  },
+  "status": 200,
+  "response": {
+    "id": "58b8e17d-2dd7-4a73-97bb-94160901883a",
+    "full_name": "Emeka Radius",
+    "email": "capture6@example.test",
+    "phone_number": "+2348000000006",
+    "profile_picture_url": null,
+    "bio": "Placeholder bio",
+    "user_type": "artisan",
+    "location_address": "Placeholder area, Lagos",
+    "service_radius_km": 25.0,
+    "hourly_rate_min": "3000.00",
+    "hourly_rate_max": null,
+    "years_of_experience": null,
+    "specialization": null,
+    "is_verified": false,
+    "verified_at": null,
+    "verification_status": "unverified",
+    "availability_status": "available",
+    "average_rating": 0.0,
+    "total_ratings": 0,
+    "total_jobs_completed": 0,
+    "response_time_avg_minutes": null,
+    "acceptance_rate": 0.0,
+    "created_at": "2026-12-14T17:56:53.844296Z"
+  }
+}

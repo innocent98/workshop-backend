@@ -1,0 +1,11 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/search/artisans?latitude=6.5&longitude=3.35&radius_km=100&service_ids=a%2Cb",
+    "body": null
+  },
+  "status": 422,
+  "response": {
+    "detail": "service_ids must be a comma-separated list of numbers"
+  }
+}

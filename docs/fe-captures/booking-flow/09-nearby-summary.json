@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/search/artisans/nearby/summary?latitude=6.5&longitude=3.35&radius_km=100",
+    "body": null
+  },
+  "status": 200,
+  "response": {
+    "total_artisans": 2,
+    "total_verified": 1,
+    "total_available": 2,
+    "services_offered": 1,
+    "average_rating": 3.8,
+    "distance_range_km": {
+      "min": 1.0,
+      "max": 25.0
+    }
+  }
+}
