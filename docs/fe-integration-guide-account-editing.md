@@ -33,7 +33,7 @@ Update:
 {"full_name": "  Ada Obi  ", "phone_number": "+234 803 123 4567", "bio": "Hello"}
 // response
 {
-  "id": "36e6694e-c951-4de8-b0a4-6936a167972e",
+  "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -44,7 +44,7 @@ Update:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:01:25.649999Z"
+  "created_at": "2026-12-14T18:19:24.659257Z"
 }
 ```
 
@@ -57,7 +57,7 @@ Clearing the bio:
 {"bio": ""}
 // response
 {
-  "id": "36e6694e-c951-4de8-b0a4-6936a167972e",
+  "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -68,7 +68,7 @@ Clearing the bio:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:01:25.649999Z"
+  "created_at": "2026-12-14T18:19:24.659257Z"
 }
 ```
 
@@ -81,7 +81,7 @@ Clearing the bio:
 {"email": "x@example.com"}
 // response
 {
-  "id": "36e6694e-c951-4de8-b0a4-6936a167972e",
+  "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -92,11 +92,12 @@ Clearing the bio:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:01:25.649999Z"
+  "created_at": "2026-12-14T18:19:24.659257Z"
 }
 ```
 
-Artisan update (same three fields, plus the work details that already existed):
+Artisan update (same three fields, plus the work details that already existed; `service_radius_km`
+may be `null`, meaning no limit):
 
 `PUT /profiles/artisans/me` -> **200** (`09-artisan-update.json`)
 
@@ -105,7 +106,7 @@ Artisan update (same three fields, plus the work details that already existed):
 {"full_name": "Chidi Eze", "phone_number": "08031234568", "bio": "Plumber"}
 // response
 {
-  "id": "3fa01b70-2913-4138-b26a-ddfaf321f121",
+  "id": "a4586f12-e906-43cd-b304-3b769c28afad",
   "full_name": "Chidi Eze",
   "email": "artisan@example.com",
   "phone_number": "08031234568",
@@ -113,7 +114,7 @@ Artisan update (same three fields, plus the work details that already existed):
   "bio": "Plumber",
   "user_type": "artisan",
   "location_address": null,
-  "service_radius_km": 10.0,
+  "service_radius_km": null,
   "hourly_rate_min": null,
   "hourly_rate_max": null,
   "years_of_experience": null,
@@ -127,7 +128,7 @@ Artisan update (same three fields, plus the work details that already existed):
   "total_jobs_completed": 0,
   "response_time_avg_minutes": null,
   "acceptance_rate": 0.0,
-  "created_at": "2026-12-14T18:01:25.671189Z"
+  "created_at": "2026-12-14T18:19:24.675140Z"
 }
 ```
 
@@ -189,7 +190,7 @@ number on that account. Sending the unchanged placeholder back is accepted.
 
 ```json
 {
-  "id": "c44f30e6-7b33-4361-9169-2b250e9c1852",
+  "id": "afb5f082-1ea9-4ee1-8680-e200653b2c55",
   "full_name": "Google User",
   "email": "googler@example.com",
   "phone_number": "g0123456789",
@@ -200,7 +201,7 @@ number on that account. Sending the unchanged placeholder back is accepted.
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:01:26.265925Z"
+  "created_at": "2026-12-14T18:19:25.244373Z"
 }
 ```
 
@@ -476,14 +477,14 @@ Limits. **Three different 429 shapes**:
 
 ```json
 // request
-{"code": "896435"}
+{"code": "645840"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "36e6694e-c951-4de8-b0a4-6936a167972e",
+    "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
     "full_name": "Ada Obi",
     "email": "new@example.com",
     "phone_number": "+234 803 123 4567",
@@ -501,14 +502,14 @@ Google-only account keeps its Google sign-in:
 
 ```json
 // request
-{"code": "239847"}
+{"code": "285725"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "c44f30e6-7b33-4361-9169-2b250e9c1852",
+    "id": "afb5f082-1ea9-4ee1-8680-e200653b2c55",
     "full_name": "Google User",
     "email": "googler.new@example.com",
     "phone_number": "g0123456789",
@@ -526,14 +527,14 @@ An account with a password that also had Google sign-in linked loses the link:
 
 ```json
 // request
-{"code": "159801"}
+{"code": "556496"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "7e0e4d1d-5ce5-47ed-b55a-aac0584acf1e",
+    "id": "b4f456b7-3062-4472-96f6-275a85258f77",
     "full_name": "Linked User",
     "email": "linked.new@example.com",
     "phone_number": "+2348000000004",
@@ -589,7 +590,7 @@ Refusals:
 
 ```json
 // request
-{"code": "263282"}
+{"code": "969555"}
 // response
 {
   "detail": {
@@ -621,7 +622,7 @@ working and every further try answers `invalid_code`.
 
 ```json
 {
-  "id": "36e6694e-c951-4de8-b0a4-6936a167972e",
+  "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
   "full_name": "Ada Obi",
   "email": "new@example.com",
   "phone_number": "+234 803 123 4567",
@@ -632,7 +633,7 @@ working and every further try answers `invalid_code`.
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:01:25.649999Z"
+  "created_at": "2026-12-14T18:19:24.659257Z"
 }
 ```
 
@@ -644,6 +645,9 @@ working and every further try answers `invalid_code`.
    to use their password. "Continue with Google" using the **new** address links it again.
 6. If the connection drops during step 2, say the outcome is unknown: if they are signed out, they
    sign in with the new address.
+7. **Register this device for push again** with the new token
+   (`POST /notifications/devices/register`). The change deactivates every push registration on the
+   account, so no device gets notifications until it registers again.
 
 Login afterwards:
 
@@ -669,7 +673,7 @@ Login afterwards:
   "message": "Login successful",
   "token": "<jwt redacted>",
   "user": {
-    "id": "36e6694e-c951-4de8-b0a4-6936a167972e",
+    "id": "de4a2f3b-16e8-4a61-b8be-5360a9294991",
     "full_name": "Ada Obi",
     "email": "new@example.com",
     "phone_number": "+234 803 123 4567",
@@ -721,5 +725,6 @@ Wrong passwords here and on change-password share one budget: 5 per 15 minutes.
 | Change-confirm success, wrong and expired code | Yes | tests |
 | Old token rejected, new token accepted, old/new login | Yes | tests |
 | Google re-auth and Google sign-in removal | **No: Firebase verification stubbed** | tests |
+| Push registrations deactivated by a change | **No** | tests |
 | Real mail delivery | **No: SMTP stubbed** | not exercised |
 | `503 limiter_unavailable`, `409 request_superseded`, `409` at step 2, code-guess caps | **No** | tests |

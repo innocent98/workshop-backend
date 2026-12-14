@@ -10,7 +10,7 @@
   },
   "status": 200,
   "response": {
-    "id": "3fa01b70-2913-4138-b26a-ddfaf321f121",
+    "id": "a4586f12-e906-43cd-b304-3b769c28afad",
     "full_name": "Chidi Eze",
     "email": "artisan@example.com",
     "phone_number": "08031234568",
@@ -18,7 +18,7 @@
     "bio": "Plumber",
     "user_type": "artisan",
     "location_address": null,
-    "service_radius_km": 10.0,
+    "service_radius_km": null,
     "hourly_rate_min": null,
     "hourly_rate_max": null,
     "years_of_experience": null,
@@ -32,6 +32,6 @@
     "total_jobs_completed": 0,
     "response_time_avg_minutes": null,
     "acceptance_rate": 0.0,
-    "created_at": "2026-12-14T18:01:25.671189Z"
+    "created_at": "2026-12-14T18:19:24.675140Z"
   }
 }

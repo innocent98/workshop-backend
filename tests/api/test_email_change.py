@@ -1,5 +1,6 @@
 """Changing the email address on a signed-in account."""
 
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -13,6 +14,7 @@ from app.core.security import create_access_token, get_password_hash
 from app.core.token_blacklist import redis_client
 from app.db.models.otp import OTP, OTPType
 from app.db.models.password_reset import PasswordResetToken
+from app.db.models.push_device import PushDevice, PushPlatform
 from app.db.models.user import User, UserType
 from tests.conftest import engine
 from tests.factories import make_user
@@ -542,3 +544,105 @@ def test_a_password_change_during_the_send_voids_the_request(client, db, mail, m
 
     assert (res.status_code, error_code(res)) == (409, "request_superseded")
     assert db.query(OTP).count() == 0
+
+
+def device(db, user, token) -> PushDevice:
+    row = PushDevice(user_id=user.id, fcm_token=token, platform=PushPlatform.ANDROID)
+    db.add(row)
+    db.commit()
+    return row
+
+
+def test_the_change_deactivates_this_accounts_push_devices(client, db, mail):
+    user, other = account(db), account(db)
+    mine, theirs = device(db, user, "fcm-mine"), device(db, other, "fcm-theirs")
+    code = start_change(client, user, mail)
+
+    assert confirm(client, user, wrong(code)).status_code == 400
+    db.refresh(mine)
+    assert mine.is_active
+
+    assert confirm(client, user, code).status_code == 200
+    db.refresh(mine)
+    db.refresh(theirs)
+    assert (mine.is_active, theirs.is_active) == (False, True)
+
+
+@pytest.mark.parametrize(
+    "committed_meanwhile",
+    [
+        "UPDATE users SET email = 'moved@example.com' WHERE id = :u",
+        "UPDATE password_reset_tokens SET is_used = true WHERE user_id = :u",
+    ],
+    ids=["email-changed", "token-retired"],
+)
+def test_a_reset_waits_for_a_change_in_progress_and_then_rechecks(client, db, committed_meanwhile):
+    user = account(db)
+    user_id, email, old_hash = user.id, user.email, user.hashed_password
+    db.add(
+        PasswordResetToken(
+            user_id=user_id,
+            reset_token="issued-before",
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=30),
+        )
+    )
+    db.commit()
+    results = []
+
+    def reset():
+        results.append(
+            client.post(
+                f"{BASE}/forgot-password/reset",
+                json={
+                    "email": email,
+                    "reset_token": "issued-before",
+                    "new_password": "Another-password-3",
+                    "confirm_password": "Another-password-3",
+                },
+            )
+        )
+
+    with engine.connect() as change:
+        with change.begin():
+            change.execute(text("SELECT id FROM users WHERE id = :u FOR UPDATE"), {"u": user_id})
+            change.execute(text(committed_meanwhile), {"u": user_id})
+            thread = threading.Thread(target=reset)
+            thread.start()
+            wait_for_a_lock_waiter()
+    thread.join(timeout=10)
+
+    assert results[0].status_code == 400
+    db.expire_all()
+    assert db.get(User, user_id).hashed_password == old_hash
+
+
+def wait_for_a_lock_waiter():
+    waiting = text(
+        "SELECT count(*) FROM pg_stat_activity "
+        "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    )
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        with engine.connect() as probe:
+            if probe.execute(waiting).scalar():
+                return
+        time.sleep(0.05)
+    raise AssertionError("the reset never reached the locked row")
+
+
+def test_a_refused_reset_releases_the_row_at_once(client, db):
+    user = account(db)
+
+    res = client.post(
+        f"{BASE}/forgot-password/reset",
+        json={
+            "email": user.email,
+            "reset_token": "never-issued",
+            "new_password": "Another-password-3",
+            "confirm_password": "Another-password-3",
+        },
+    )
+
+    assert res.status_code == 400
+    with engine.begin() as other:
+        other.execute(text("SELECT id FROM users WHERE id = :u FOR UPDATE NOWAIT"), {"u": user.id})

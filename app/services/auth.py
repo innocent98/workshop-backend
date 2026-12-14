@@ -21,6 +21,7 @@ from app.core.security import create_session_token, get_password_hash, verify_pa
 from app.db.models.artisan_profile import ArtisanProfile
 from app.db.models.otp import OTP, OTPType
 from app.db.models.password_reset import PasswordResetToken
+from app.db.models.push_device import PushDevice
 from app.db.models.service import Service, UserService
 from app.db.models.user import User, UserType
 from app.utils.email import send_otp_email, send_welcome_email
@@ -700,7 +701,15 @@ class AuthService:
         """
         Step 3 of password recovery: Reset password.
         """
-        user = db.query(User).filter(User.email == email.lower()).first()
+        # Locked before anything is checked: an email change committing at the same moment is
+        # then seen, as an address that no longer matches and a token that is already spent.
+        user = (
+            db.query(User)
+            .filter(User.email == email.lower())
+            .with_for_update()
+            .populate_existing()
+            .first()
+        )
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset token"
@@ -717,13 +726,16 @@ class AuthService:
             .first()
         )
 
+        # Refusals release the row lock here rather than at request teardown.
         if not token_obj:
+            db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset token"
             )
 
         # Check if token is expired
         if datetime.now(timezone.utc) > token_obj.expires_at:
+            db.rollback()
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired"
             )
@@ -733,7 +745,6 @@ class AuthService:
 
         # Update password
         user.hashed_password = get_password_hash(new_password)
-        db.flush()  # lock the user row before its codes, as confirming an email change does
         _retire_codes(db, user.id, OTPType.EMAIL_CHANGE)
 
         db.commit()
@@ -913,6 +924,10 @@ class AuthService:
         user.is_email_verified = True
         user.token_version += 1
 
+        # Push devices may belong to the sessions just ended; the confirming app registers again.
+        db.query(PushDevice).filter(PushDevice.user_id == user.id).update(
+            {"is_active": False}, synchronize_session=False
+        )
         # Codes and recovery tokens issued to the old address die with it.
         _retire_codes(db, user.id, *OTPType)
         db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).update(

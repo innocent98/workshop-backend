@@ -20,7 +20,8 @@ check and the save returned 500; there was no way to change email.
 | Code budgets | The existing layered caller/owner limits, counted per account and per target address, before the in-use lookup |
 | Address in use | `409 email_unavailable`, never says who holds it |
 | Sessions | `users.token_version`; tokens carry `ver`. A change signs out every earlier token and returns a new one. Tokens without `ver` count as 0, so nothing is signed out at deploy |
-| Recovery | Pending codes and reset tokens die on change; password change/reset cancels a pending change |
+| Recovery | Pending codes and reset tokens die on change; password change/reset cancels a pending change. A reset locks the user row first, so it cannot overlap a change |
+| Push | A change deactivates the account's push registrations in the same commit; the confirming app registers again |
 | Google link | Removed if the account has a password (it was tied to the old address); kept for Google-only accounts |
 | Notice | Sent to the old address after the change, new address masked |
 | Refused | Admin accounts, unfinished sign-ups |
@@ -38,7 +39,7 @@ the presented token (other devices would stay signed in).
 `app/api/deps.py`, `app/core/security.py`, `app/schemas/{auth,profile}.py`,
 `app/db/models/{user,otp}.py`, `app/utils/email.py`,
 `app/templates/emails/email_changed.html`, `app/main.py` (rate-limit message), migration
-`alembic/versions/b7d2e9f4a1c6_add_email_change.py`.
+`alembic/versions/79f7213461e8_add_email_change.py`.
 
 ## Verification
 
@@ -48,6 +49,8 @@ PostGIS database. Live captures in `docs/fe-captures/account-editing/`. Real Fir
 not exercised.
 
 ## Operate / roll back
+
+Built on `feature/booking-flow-gaps`; merge after it. The migration follows its `b7d2e9f4a1c6`.
 
 Run `alembic upgrade head` before serving the new code (two new columns, one enum value). No new
 settings. To roll back, redeploy the previous image; the columns can stay. `alembic downgrade -1`

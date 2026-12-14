@@ -6,7 +6,7 @@
   },
   "status": 200,
   "response": {
-    "id": "c44f30e6-7b33-4361-9169-2b250e9c1852",
+    "id": "afb5f082-1ea9-4ee1-8680-e200653b2c55",
     "full_name": "Google User",
     "email": "googler@example.com",
     "phone_number": "g0123456789",
@@ -17,7 +17,7 @@
     "location_longitude": null,
     "is_email_verified": true,
     "is_active": true,
-    "created_at": "2026-12-14T18:01:26.265925Z"
+    "created_at": "2026-12-14T18:19:25.244373Z"
   },
   "note": "Google accounts hold a generated phone_number until the user adds one"
 }
