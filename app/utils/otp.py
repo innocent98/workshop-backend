@@ -3,7 +3,7 @@ OTP generation and validation utilities.
 Security best practices implemented.
 """
 
-import random
+import secrets
 import string
 from datetime import datetime, timedelta, timezone
 
@@ -18,7 +18,7 @@ def generate_otp(length: int = 6) -> str:
     Returns:
         String of random digits
     """
-    return "".join(random.choices(string.digits, k=length))
+    return "".join(secrets.choice(string.digits) for _ in range(length))
 
 
 def calculate_otp_expiry(minutes: int = 10) -> datetime:

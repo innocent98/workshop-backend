@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.core import attempt_limit
 from app.core.logger import log
 from app.core.security import create_access_token, get_password_hash, verify_password
 from app.db.models.artisan_profile import ArtisanProfile
@@ -36,8 +37,92 @@ def parse_uuid(user_id: str) -> UUID:
         )
 
 
+# One answer for every refused sign-up step, whatever the reason.
+STEP_UNAVAILABLE = "This registration step is no longer available. Please sign in to continue."
+UNKNOWN_SERVICE = "One or more selected services are not recognised. Please refresh and try again."
+
+PASSWORD_RETRY_SCOPE = "register_password"
+SIGN_UP_CODE_SCOPE = "register_otp"
+RESET_CODE_SCOPE = "reset_code"
+CODE_GUESS_SCOPE = "code_guesses"
+CODE_ISSUE_SCOPE = "code_issue"
+
+# Emailed codes are short, so guessing is capped twice: per code (5), and per address or account
+# across every code and client. Issuing a new code does not reset the second budget, and the
+# number of codes is capped too. Budgets are time-boxed: see docs/sop/registration-step-guards.md.
+CODE_WINDOW_SECONDS = 60 * 60
+CODE_GUESSES_PER_WINDOW = 10
+CODES_PER_WINDOW = 5
+
+
+def _step_unavailable() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=STEP_UNAVAILABLE)
+
+
+def _take_attempt(
+    scope: str,
+    key: str,
+    limit: int = attempt_limit.DEFAULT_MAX,
+    window: int = attempt_limit.DEFAULT_WINDOW_SECONDS,
+) -> bool:
+    """Count one attempt before making it. False when used up; 503 if it cannot be counted."""
+    try:
+        return attempt_limit.begin_attempt(scope, key, limit, window, fail_closed=True)
+    except attempt_limit.LimiterUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="This action is temporarily unavailable. Please try again in a few minutes.",
+        )
+
+
+def _too_many(message: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message)
+
+
+def _require_guess_budget(otp_type: OTPType, owner: str) -> None:
+    key = f"{otp_type.value}:{owner}"
+    if not _take_attempt(CODE_GUESS_SCOPE, key, CODE_GUESSES_PER_WINDOW, CODE_WINDOW_SECONDS):
+        raise _too_many("Too many incorrect attempts. Please try again in about an hour.")
+
+
+def _require_code_budget(otp_type: OTPType, email: str) -> None:
+    """Checked before a code is issued, so a refusal leaves the current code usable."""
+    key = f"{otp_type.value}:{email}"
+    if not _take_attempt(CODE_ISSUE_SCOPE, key, CODES_PER_WINDOW, CODE_WINDOW_SECONDS):
+        raise _too_many("Too many codes requested. Please try again in about an hour.")
+
+
+def _live_code(db: Session, user_id: UUID, otp_type: OTPType) -> Optional[OTP]:
+    """The newest unused code of this type (sending a code retires the earlier ones)."""
+    return (
+        db.query(OTP)
+        .filter(OTP.user_id == user_id, OTP.otp_type == otp_type, OTP.is_used.is_(False))
+        .order_by(OTP.created_at.desc(), OTP.id.desc())
+        .first()
+    )
+
+
 class AuthService:
     """Authentication service handling all auth operations"""
+
+    @staticmethod
+    def _registering_user(db: Session, user_id: str) -> User:
+        """The account behind a sign-up step, only while that sign-up is still open."""
+        user = db.query(User).filter(User.id == parse_uuid(user_id)).first()
+        if not user or not user.is_active or user.registration_completed:
+            raise _step_unavailable()
+        return user
+
+    @staticmethod
+    def _require_step_owner(user: User, caller_id: Optional[str]) -> None:
+        """
+        Steps after email verification. A Google account is signed in throughout sign-up,
+        so it must present its own token; an email sign-up has no token yet.
+        """
+        if not user.is_email_verified:
+            raise _step_unavailable()
+        if user.google_id and caller_id != str(user.id):
+            raise _step_unavailable()
 
     @staticmethod
     def create_user_personal_info(
@@ -88,12 +173,21 @@ class AuthService:
         password: str,
     ) -> User:
         """
-        Step 2: Set user password.
+        Step 2: Set user password. Writable only until the email is verified.
         """
-        uuid_id = parse_uuid(user_id)
-        user = db.query(User).filter(User.id == uuid_id).first()
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        user = AuthService._registering_user(db, user_id)
+
+        if user.is_email_verified:
+            # The app lets the user go back to this page after verifying. Re-submitting the
+            # password already on file succeeds without writing anything.
+            if not user.hashed_password:
+                raise _step_unavailable()
+            if not _take_attempt(PASSWORD_RETRY_SCOPE, str(user.id)):
+                raise _too_many("Too many incorrect attempts. Please try again in a few minutes.")
+            if not verify_password(password, user.hashed_password):
+                raise _step_unavailable()
+            attempt_limit.release_attempt(PASSWORD_RETRY_SCOPE, str(user.id))
+            return user
 
         # Hash and store password
         user.hashed_password = get_password_hash(password)
@@ -112,18 +206,14 @@ class AuthService:
         """
         Step 3a: Send OTP for email verification.
         """
-        uuid_id = parse_uuid(user_id)
         normalized_email = email.strip().lower()
 
-        user = db.query(User).filter(User.id == uuid_id).first()
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-
+        user = AuthService._registering_user(db, user_id)
         if user.email.lower() != normalized_email:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email does not match the registration record",
-            )
+            raise _step_unavailable()
+        uuid_id = user.id
+        _require_code_budget(OTPType.PHONE_VERIFICATION, user.email.lower())
+        issue_key = f"{OTPType.PHONE_VERIFICATION.value}:{user.email.lower()}"
 
         try:
             # Invalidate any existing unused OTPs for this user
@@ -150,6 +240,7 @@ class AuthService:
             success = await send_otp_email(user.email, otp_code, purpose="verification")
             if not success:
                 db.rollback()
+                attempt_limit.release_attempt(CODE_ISSUE_SCOPE, issue_key)  # nothing went out
                 log.error(f"Failed to send verification OTP email to {user.email}")
                 return False
 
@@ -161,6 +252,7 @@ class AuthService:
             raise
         except Exception as e:
             db.rollback()
+            attempt_limit.release_attempt(CODE_ISSUE_SCOPE, issue_key)
             log.error(f"Unexpected error while sending verification OTP: {str(e)}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -176,24 +268,15 @@ class AuthService:
         """
         Step 3b: Verify OTP code.
         """
-        uuid_id = parse_uuid(user_id)
-        user = db.query(User).filter(User.id == uuid_id).first()
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        user = AuthService._registering_user(db, user_id)
+        _require_guess_budget(OTPType.PHONE_VERIFICATION, str(user.id))
+        otp = _live_code(db, user.id, OTPType.PHONE_VERIFICATION)
 
-        # Find the OTP
-        otp = (
-            db.query(OTP)
-            .filter(
-                OTP.user_id == uuid_id,
-                OTP.otp_code == otp_code,
-                OTP.otp_type == OTPType.PHONE_VERIFICATION,
-                OTP.is_used == False,
-            )
-            .first()
-        )
-
-        if not otp:
+        if (
+            not otp
+            or not _take_attempt(SIGN_UP_CODE_SCOPE, str(otp.id))
+            or otp.otp_code != otp_code
+        ):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OTP code")
 
         # Check if OTP is expired
@@ -226,15 +309,14 @@ class AuthService:
         db: Session,
         user_id: str,
         user_type: str,
-        service_ids: list[str],
+        service_names: list[str],
+        caller_id: Optional[str],
     ) -> User:
         """
         Step 4: Select services.
         """
-        uuid_id = parse_uuid(user_id)
-        user = db.query(User).filter(User.id == uuid_id).first()
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        user = AuthService._registering_user(db, user_id)
+        AuthService._require_step_owner(user, caller_id)
 
         # Verify user type matches
         if user.user_type.value != user_type:
@@ -242,20 +324,26 @@ class AuthService:
                 status_code=status.HTTP_400_BAD_REQUEST, detail="User type mismatch"
             )
 
-        # Delete existing user services
-        db.query(UserService).filter(UserService.user_id == uuid_id).delete()
+        return AuthService.replace_user_services(db, user, service_names)
 
-        # Add new services
-        for service_name in service_ids:
-            service = db.query(Service).filter(Service.name == service_name).first()
-            if service:
-                user_service = UserService(user_id=user.id, service_id=service.id)
-                db.add(user_service)
+    @staticmethod
+    def replace_user_services(db: Session, user: User, service_names: list[str]) -> User:
+        """
+        Replace a user's services, matched by name. Any unknown name rejects the whole request
+        and leaves the current selection untouched. The caller has already authorised ``user``.
+        """
+        names = set(service_names)
+        services = db.query(Service).filter(Service.name.in_(names)).all()
+        if len(services) != len(names):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=UNKNOWN_SERVICE)
+
+        db.query(UserService).filter(UserService.user_id == user.id).delete()
+        db.add_all(UserService(user_id=user.id, service_id=service.id) for service in services)
 
         db.commit()
         db.refresh(user)
 
-        log.info(f"Services selected for user {user.email}: {service_ids}")
+        log.info(f"Services selected for user {user.email}: {sorted(names)}")
         return user
 
     @staticmethod
@@ -264,15 +352,14 @@ class AuthService:
         user_id: str,
         bio: Optional[str],
         profile_picture: Optional[UploadFile],
+        caller_id: Optional[str],
     ) -> User:
         """
         Step 5: Complete profile with bio and picture.
         Marks registration as completed.
         """
-        uuid_id = parse_uuid(user_id)
-        user = db.query(User).filter(User.id == uuid_id).first()
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        user = AuthService._registering_user(db, user_id)
+        AuthService._require_step_owner(user, caller_id)
 
         # Update bio if provided
         if bio:
@@ -366,6 +453,11 @@ class AuthService:
             if user:
                 # Link Google account to existing user
                 user.google_id = google_id
+                if not user.is_email_verified:
+                    # Google has now verified the address. A password set before anyone
+                    # verified it is not kept (the owner can set one through recovery).
+                    user.hashed_password = None
+                    user.is_email_verified = True
                 if profile_picture_url and not user.profile_picture_url:
                     user.profile_picture_url = profile_picture_url
             else:
@@ -405,6 +497,8 @@ class AuthService:
         """
         Step 1 of password recovery: Send reset code.
         """
+        # Counted before the lookup, so registered and unregistered addresses answer alike.
+        _require_code_budget(OTPType.PASSWORD_RESET, email.lower())
         user = db.query(User).filter(User.email == email.lower()).first()
         if not user:
             # Don't reveal if email exists or not (security best practice)
@@ -446,23 +540,12 @@ class AuthService:
         Step 2 of password recovery: Verify reset code.
         Returns reset token if valid.
         """
+        # Counted before the lookup, so registered and unregistered addresses answer alike.
+        _require_guess_budget(OTPType.PASSWORD_RESET, email.lower())
         user = db.query(User).filter(User.email == email.lower()).first()
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        otp = _live_code(db, user.id, OTPType.PASSWORD_RESET) if user else None
 
-        # Find the OTP
-        otp = (
-            db.query(OTP)
-            .filter(
-                OTP.user_id == user.id,
-                OTP.otp_code == code,
-                OTP.otp_type == OTPType.PASSWORD_RESET,
-                OTP.is_used == False,
-            )
-            .first()
-        )
-
-        if not otp:
+        if not otp or not _take_attempt(RESET_CODE_SCOPE, str(otp.id)) or otp.otp_code != code:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset code"
             )
@@ -504,7 +587,9 @@ class AuthService:
         """
         user = db.query(User).filter(User.email == email.lower()).first()
         if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset token"
+            )
 
         # Find the reset token
         token_obj = (
@@ -583,12 +668,6 @@ class AuthService:
         """
         Resend OTP for verification or password reset.
         """
-        user = db.query(User).filter(User.email == email.lower()).first()
-        if not user:
-            # Don't reveal if email exists or not
-            log.warning(f"OTP resend requested for non-existent email: {email}")
-            return True
-
         # Map string type to enum
         if otp_type == "phone_verification":
             otp_type_enum = OTPType.PHONE_VERIFICATION
@@ -598,6 +677,18 @@ class AuthService:
             purpose = "password_reset"
         else:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OTP type")
+
+        # Counted before the lookup, so registered and unregistered addresses answer alike.
+        _require_code_budget(otp_type_enum, email.lower())
+        user = db.query(User).filter(User.email == email.lower()).first()
+        if not user:
+            # Don't reveal if email exists or not
+            log.warning(f"OTP resend requested for non-existent email: {email}")
+            return True
+
+        sign_up_open = user.is_active and not user.registration_completed
+        if otp_type_enum == OTPType.PHONE_VERIFICATION and not sign_up_open:
+            return True  # nothing to verify; answer as for an unknown address
 
         # Invalidate any existing unused OTPs
         db.query(OTP).filter(

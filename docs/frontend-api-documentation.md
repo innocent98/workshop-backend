@@ -79,7 +79,10 @@ All endpoints return JSON unless otherwise specified.
 
 **Error Responses:**
 - **400** - Passwords don't match or too short
-- **404** - User ID not found
+- **400** - `This registration step is no longer available. Please sign in to continue.` (the sign-up is finished, the account is unknown or inactive, or the step does not fit its current state)
+- **429** - `Too many incorrect attempts. Please try again in a few minutes.` (only when re-submitting after the email is verified)
+
+The password can be set or changed until the email is verified. After that, re-submitting the same password succeeds without changing anything.
 
 ---
 
@@ -114,7 +117,8 @@ All endpoints return JSON unless otherwise specified.
 - Email is sent to the provided address (check your inbox)
 
 **Error Responses:**
-- **404** - User not found or email mismatch
+- **400** - `This registration step is no longer available. Please sign in to continue.` (the sign-up is finished, the account is unknown or inactive, the step does not fit its current state, or the email does not match)
+- **429** - `Too many codes requested. Please try again in about an hour.` (5 codes per hour; the last code stays valid)
 
 ---
 
@@ -143,13 +147,11 @@ All endpoints return JSON unless otherwise specified.
 ```
 
 **Error Responses:**
-- **400** - Invalid or expired OTP
-```json
-{
-  "detail": "Invalid or expired OTP"
-}
-```
-- **404** - User not found or no OTP sent
+- **400** - `Invalid OTP code` or `OTP has expired`
+- **400** - `This registration step is no longer available. Please sign in to continue.` (the sign-up is finished, the account is unknown or inactive, or the step does not fit its current state)
+- **429** - `Too many incorrect attempts. Please try again in about an hour.` (10 guesses per hour, across all codes), or the per-client rate limit (5 requests per 10 minutes).
+
+A code takes 5 guesses. After that it answers `Invalid OTP code`; send a new one.
 
 ---
 
@@ -187,7 +189,10 @@ All endpoints return JSON unless otherwise specified.
 
 **Error Responses:**
 - **400** - Empty services array, user type mismatch, or invalid UUID
-- **404** - User not found or service name doesn't exist
+- **400** - `One or more selected services are not recognised. Please refresh and try again.` (the current selection is kept)
+- **400** - `This registration step is no longer available. Please sign in to continue.` (the sign-up is finished, the account is unknown or inactive, or the step does not fit its current state)
+
+Requires a verified email. A Google account must send its own `Authorization: Bearer` token.
 
 ---
 
@@ -246,7 +251,9 @@ formData.append('profile_picture', imageFile); // File object
   "detail": "File size exceeds 5MB limit"
 }
 ```
-- **404** - User not found
+- **400** - `This registration step is no longer available. Please sign in to continue.` (the sign-up is finished, the account is unknown or inactive, or the step does not fit its current state)
+
+Requires a verified email. A Google account must send its own `Authorization: Bearer` token. Without the account's own token, `email` and `phone_number` in the response are partially masked (for example `s***@example.com`, `*********01`).
 
 ---
 
@@ -406,6 +413,9 @@ None (empty body)
 - OTP expires in 10 minutes
 - Email is sent with the reset code
 
+**Error Responses:**
+- **429** - `Too many codes requested. Please try again in about an hour.` (5 codes per hour; the last code stays valid)
+
 ---
 
 #### Step 2: Verify Reset Code
@@ -439,12 +449,11 @@ None (empty body)
 - Save this token for Step 3
 
 **Error Responses:**
-- **400** - Invalid or expired code
-```json
-{
-  "detail": "Invalid or expired reset code"
-}
-```
+- **400** - `Invalid reset code` or `Reset code has expired` (an unknown email also gets `Invalid reset code`)
+- **429** - `Too many password reset attempts. Please wait before requesting another password reset code.` (in `message`; 10 requests per 10 minutes per client)
+- **429** - `Too many incorrect attempts. Please try again in about an hour.` (10 guesses per hour, across all codes)
+
+A code takes 5 guesses. After that it answers `Invalid reset code`; request a new one.
 
 ---
 
@@ -481,12 +490,8 @@ None (empty body)
 - User must login again with new password
 
 **Error Responses:**
-- **400** - Passwords don't match, invalid token, or token expired
-```json
-{
-  "detail": "Invalid or expired reset token"
-}
-```
+- **400** - `Invalid reset token` or `Reset token has expired` (an unknown email also gets `Invalid reset token`)
+- **422** - Passwords don't match or are too short
 
 ---
 

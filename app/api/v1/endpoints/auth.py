@@ -23,7 +23,7 @@ from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_optional_user_id
 from app.core import attempt_limit
 from app.core.config import settings
 from app.core.logger import log
@@ -70,6 +70,7 @@ from app.services.account_deletion import DeletionBlocked, delete_account
 from app.services.auth import AuthService
 from app.services.notify import notify_user
 from app.utils.file_upload import delete_image
+from app.utils.masking import mask_email, mask_phone
 
 router = APIRouter()
 
@@ -198,6 +199,7 @@ def register_verify_otp(
 def register_select_services(
     request: SelectServicesRequest,
     db: Session = Depends(get_db),
+    caller_id: Optional[str] = Depends(get_optional_user_id),
 ):
     """
     Select services (artisan provides / client needs).
@@ -207,7 +209,8 @@ def register_select_services(
         db=db,
         user_id=request.user_id,
         user_type=request.user_type,
-        service_ids=request.services,
+        service_names=request.services,
+        caller_id=caller_id,
     )
 
     return SelectServicesResponse(
@@ -225,6 +228,7 @@ async def register_complete_profile(
     bio: Optional[str] = Form(None),
     profile_picture: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
+    caller_id: Optional[str] = Depends(get_optional_user_id),
 ):
     """
     Complete profile with optional bio and profile picture.
@@ -236,12 +240,20 @@ async def register_complete_profile(
         user_id=user_id,
         bio=bio,
         profile_picture=profile_picture,
+        caller_id=caller_id,
     )
 
-    return CompleteProfileResponse(
-        message="Registration completed successfully",
-        user=UserResponse.model_validate(user),
-    )
+    body = UserResponse.model_validate(user)
+    if caller_id != str(user.id):
+        # Contact details go only to the signed-in owner.
+        body = body.model_copy(
+            update={
+                "email": mask_email(body.email),
+                "phone_number": mask_phone(body.phone_number),
+            }
+        )
+
+    return CompleteProfileResponse(message="Registration completed successfully", user=body)
 
 
 # ============================================================================
@@ -324,6 +336,12 @@ def google_sign_in(
             detail="Google token is missing required user identity fields",
         )
 
+    if claims.get("email_verified") is not True:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This sign-in has no verified email address",
+        )
+
     access_token, user, is_new_user = AuthService.google_sign_in(
         db=db,
         google_id=google_id,
@@ -370,12 +388,7 @@ def replace_my_services(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    AuthService.select_user_services(
-        db=db,
-        user_id=str(current_user.id),
-        user_type=current_user.user_type.value,
-        service_ids=body.services,
-    )
+    AuthService.replace_user_services(db, current_user, body.services)
     return MyServicesResponse(services=body.services)
 
 
@@ -414,8 +427,10 @@ async def forgot_password_send_code(
     response_model=ForgotPasswordVerifyCodeResponse,
     summary="Step 2: Verify Password Reset Code",
 )
+@limiter.limit("10/10minutes")
 def forgot_password_verify_code(
-    request: ForgotPasswordVerifyCodeRequest,
+    body: ForgotPasswordVerifyCodeRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """
@@ -425,8 +440,8 @@ def forgot_password_verify_code(
     """
     reset_token = AuthService.verify_password_reset_code(
         db=db,
-        email=request.email,
-        code=request.code,
+        email=body.email,
+        code=body.code,
     )
 
     return ForgotPasswordVerifyCodeResponse(
