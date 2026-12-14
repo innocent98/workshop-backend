@@ -53,7 +53,11 @@ def test_confirms_only_overdue_undisputed_unconfirmed_completed_bookings(db, not
 
     recipients = {n["user_id"] for n in notifications}
     assert recipients == {str(artisan.id), str(customer.id)}
-    assert {n["data"]["event"] for n in notifications} == {"completion_auto_confirmed"}
+    assert [(n["user_id"], n["data"]["event"]) for n in notifications] == [
+        (str(artisan.id), "completion_auto_confirmed"),
+        (str(customer.id), "completion_auto_confirmed"),
+        (str(customer.id), "review_request"),
+    ]
 
 
 def test_is_idempotent(db, notifications):
@@ -64,7 +68,7 @@ def test_is_idempotent(db, notifications):
     assert auto_confirm_due_bookings(db) == 1
     assert auto_confirm_due_bookings(db) == 0
     assert db.query(BookingProgressLog).count() == 1
-    assert len(notifications) == 2  # one per party, once
+    assert len(notifications) == 3  # one per party plus the review request, once
 
 
 def test_respects_explicit_now(db):

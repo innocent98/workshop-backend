@@ -77,7 +77,7 @@ def test_charge_success_redelivery_is_idempotent(client, db, pending_payment, no
     _post(client, "charge.success", _charge(payment))
     r = _post(client, "charge.success", _charge(payment))
     assert r.json()["message"] == "Payment already processed"
-    assert len(notifications) == 1
+    assert len(notifications) == 2  # one per party, no repeat
 
 
 def test_charge_success_amount_mismatch_returns_200_but_does_not_settle(
@@ -110,7 +110,9 @@ def test_unknown_reference_and_unhandled_event_are_ignored(client):
     assert _post(client, "customeridentification.success", {}).json()["status"] == "ignored"
 
 
-def test_verify_endpoint_and_webhook_behave_identically(client, db, pending_payment, monkeypatch):
+def test_verify_endpoint_and_webhook_behave_identically(
+    client, db, pending_payment, monkeypatch, notifications
+):
     """verify (customer polling) and the webhook share one settlement function."""
     booking, payment = pending_payment
     customer_id = booking.customer_id
@@ -139,6 +141,8 @@ def test_verify_endpoint_and_webhook_behave_identically(client, db, pending_paym
         app.dependency_overrides.pop(get_current_user, None)
     db.refresh(booking)
     assert booking.status == BookingStatus.PAID
+    to_customer = [n for n in notifications if n["user_id"] == str(customer_id)]
+    assert [n["data"]["event"] for n in to_customer] == ["payment_confirmed"]
 
 
 def test_verify_abandoned_transaction_does_not_mark_failed(
