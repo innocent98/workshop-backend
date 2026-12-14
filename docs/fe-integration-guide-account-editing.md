@@ -35,7 +35,7 @@ Update:
 {"full_name": "  Ada Obi  ", "phone_number": "+234 803 123 4567", "bio": "Hello"}
 // response
 {
-  "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
+  "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -46,7 +46,7 @@ Update:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:32:18.171167Z"
+  "created_at": "2026-12-14T18:42:19.897999Z"
 }
 ```
 
@@ -59,7 +59,7 @@ Clearing the bio:
 {"bio": ""}
 // response
 {
-  "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
+  "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -70,7 +70,7 @@ Clearing the bio:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:32:18.171167Z"
+  "created_at": "2026-12-14T18:42:19.897999Z"
 }
 ```
 
@@ -83,7 +83,7 @@ Clearing the bio:
 {"email": "x@example.com"}
 // response
 {
-  "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
+  "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
   "full_name": "Ada Obi",
   "email": "customer@example.com",
   "phone_number": "+234 803 123 4567",
@@ -94,7 +94,7 @@ Clearing the bio:
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:32:18.171167Z"
+  "created_at": "2026-12-14T18:42:19.897999Z"
 }
 ```
 
@@ -108,7 +108,7 @@ may be `null`, meaning no limit):
 {"full_name": "Chidi Eze", "phone_number": "08031234568", "bio": "Plumber"}
 // response
 {
-  "id": "d8123d39-c122-4f9e-8d46-ba34010d1523",
+  "id": "0d6762b5-f9ee-48cc-b01a-0e514410ed60",
   "full_name": "Chidi Eze",
   "email": "artisan@example.com",
   "phone_number": "08031234568",
@@ -130,7 +130,7 @@ may be `null`, meaning no limit):
   "total_jobs_completed": 0,
   "response_time_avg_minutes": null,
   "acceptance_rate": 0.0,
-  "created_at": "2026-12-14T18:32:18.189254Z"
+  "created_at": "2026-12-14T18:42:19.924136Z"
 }
 ```
 
@@ -192,7 +192,7 @@ number on that account. Sending the unchanged placeholder back is accepted.
 
 ```json
 {
-  "id": "75985415-a231-4e49-82b8-deb6cfe639bb",
+  "id": "342fb90a-baba-4fae-88bb-fade6cde0be9",
   "full_name": "Google User",
   "email": "googler@example.com",
   "phone_number": "g0123456789",
@@ -203,7 +203,7 @@ number on that account. Sending the unchanged placeholder back is accepted.
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:32:18.788201Z"
+  "created_at": "2026-12-14T18:42:20.518562Z"
 }
 ```
 
@@ -244,7 +244,7 @@ phone and bio stay editable.
 {"full_name": "Checked Artisan", "bio": "Electrician"}
 // response
 {
-  "id": "7327a4cd-725c-4ee4-b081-f92b5f3ed034",
+  "id": "f1b6ebfb-5dbc-4045-9455-d47d34e6a956",
   "full_name": "Checked Artisan",
   "email": "checked@example.com",
   "phone_number": "+2348000000008",
@@ -266,7 +266,7 @@ phone and bio stay editable.
   "total_jobs_completed": 0,
   "response_time_avg_minutes": null,
   "acceptance_rate": 0.0,
-  "created_at": "2026-12-14T18:32:19.876557Z"
+  "created_at": "2026-12-14T18:42:21.708631Z"
 }
 ```
 
@@ -542,14 +542,14 @@ Limits. **Three different 429 shapes**:
 
 ```json
 // request
-{"code": "028424"}
+{"code": "216038"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
+    "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
     "full_name": "Ada Obi",
     "email": "new@example.com",
     "phone_number": "+234 803 123 4567",
@@ -567,14 +567,14 @@ Google-only account keeps its Google sign-in:
 
 ```json
 // request
-{"code": "605766"}
+{"code": "834817"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "75985415-a231-4e49-82b8-deb6cfe639bb",
+    "id": "342fb90a-baba-4fae-88bb-fade6cde0be9",
     "full_name": "Google User",
     "email": "googler.new@example.com",
     "phone_number": "g0123456789",
@@ -592,14 +592,14 @@ An account with a password that also had Google sign-in linked loses the link:
 
 ```json
 // request
-{"code": "711610"}
+{"code": "097374"}
 // response
 {
   "success": true,
   "message": "Your email address has been changed.",
   "token": "<jwt redacted>",
   "user": {
-    "id": "fa3ec1d0-c516-4c84-9983-b3a37fd264ec",
+    "id": "50d682ca-3384-4787-8c52-555a83444524",
     "full_name": "Linked User",
     "email": "linked.new@example.com",
     "phone_number": "+2348000000004",
@@ -655,7 +655,7 @@ Refusals:
 
 ```json
 // request
-{"code": "866237"}
+{"code": "035290"}
 // response
 {
   "detail": {
@@ -687,7 +687,7 @@ working and every further try answers `invalid_code`.
 
 ```json
 {
-  "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
+  "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
   "full_name": "Ada Obi",
   "email": "new@example.com",
   "phone_number": "+234 803 123 4567",
@@ -698,7 +698,7 @@ working and every further try answers `invalid_code`.
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:32:18.171167Z"
+  "created_at": "2026-12-14T18:42:19.897999Z"
 }
 ```
 
@@ -738,7 +738,7 @@ Login afterwards:
   "message": "Login successful",
   "token": "<jwt redacted>",
   "user": {
-    "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
+    "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
     "full_name": "Ada Obi",
     "email": "new@example.com",
     "phone_number": "+234 803 123 4567",
@@ -768,7 +768,8 @@ Workchop Team
 ## Passwords end other sessions
 
 A password change or a password reset signs the account out everywhere and deactivates its push
-registrations.
+registrations. Every reset code and reset token issued earlier stops working too, so a user who
+changes their password in the middle of "forgot password" starts that again.
 
 - **Change password** returns a new `token`. Store it before any other request, then register this
   device for push again. Tell the user their other devices were signed out. Builds that ignore the
@@ -819,7 +820,7 @@ registrations.
 
 ```json
 {
-  "id": "885b9911-a4c9-4a00-97f1-a8bc24d8b93b",
+  "id": "3db578f7-7a5e-4aa2-9028-cd5cb5bf9404",
   "full_name": "Keeper User",
   "email": "keeper@example.com",
   "phone_number": "+2348000000009",
@@ -830,7 +831,7 @@ registrations.
   "location_longitude": null,
   "is_email_verified": true,
   "is_active": true,
-  "created_at": "2026-12-14T18:32:20.141043Z"
+  "created_at": "2026-12-14T18:42:22.071355Z"
 }
 ```
 
@@ -852,7 +853,7 @@ Forgot password:
 
 ```json
 // request
-{"email": "keeper@example.com", "code": "790280"}
+{"email": "keeper@example.com", "code": "309505"}
 // response
 {
   "success": true,
@@ -908,5 +909,6 @@ Wrong passwords here and on change-password share one budget: 5 per 15 minutes.
 | Google re-auth and Google sign-in removal | **No: Firebase verification stubbed** | tests |
 | Push registrations deactivated by a change | **No** | tests |
 | Name lock; sessions ended by password change and reset | Yes | tests |
+| Earlier reset codes and tokens voided by a change or reset | **No** | tests |
 | Real mail delivery | **No: SMTP stubbed** | not exercised |
 | `503 limiter_unavailable`, `409 request_superseded`, `409` at step 2, code-guess caps | **No** | tests |

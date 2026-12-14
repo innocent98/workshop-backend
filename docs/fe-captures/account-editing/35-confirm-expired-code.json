@@ -3,7 +3,7 @@
     "method": "POST",
     "path": "/auth/me/email/change-confirm",
     "body": {
-      "code": "866237"
+      "code": "035290"
     }
   },
   "status": 400,

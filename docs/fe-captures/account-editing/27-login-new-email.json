@@ -13,7 +13,7 @@
     "message": "Login successful",
     "token": "<jwt redacted>",
     "user": {
-      "id": "ce80cc29-9dcb-4f3e-8688-e8a600c5cee8",
+      "id": "13176767-8b65-426f-9bb9-a196bbe6c7c0",
       "full_name": "Ada Obi",
       "email": "new@example.com",
       "phone_number": "+234 803 123 4567",

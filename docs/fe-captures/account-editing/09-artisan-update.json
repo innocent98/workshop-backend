@@ -10,7 +10,7 @@
   },
   "status": 200,
   "response": {
-    "id": "d8123d39-c122-4f9e-8d46-ba34010d1523",
+    "id": "0d6762b5-f9ee-48cc-b01a-0e514410ed60",
     "full_name": "Chidi Eze",
     "email": "artisan@example.com",
     "phone_number": "08031234568",
@@ -32,6 +32,6 @@
     "total_jobs_completed": 0,
     "response_time_avg_minutes": null,
     "acceptance_rate": 0.0,
-    "created_at": "2026-12-14T18:32:18.189254Z"
+    "created_at": "2026-12-14T18:42:19.924136Z"
   }
 }

@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from app.core.rate_limit import limiter
 from app.core.token_blacklist import redis_client
+from app.db.models.otp import OTP, OTPType
 from app.db.models.password_reset import PasswordResetToken
 from tests.api.test_email_change import BASE, PW, account, auth, device, wait_for_a_lock_waiter
 from tests.conftest import engine
@@ -124,3 +125,87 @@ def test_a_session_ended_while_waiting_cannot_change_the_password(client, db):
     assert results[0].status_code == 401
     db.expire_all()
     assert user.hashed_password == old_hash
+
+
+def recovery(db, user, token="other-token", code="135790"):
+    """A reset token and a reset code issued earlier and not yet used."""
+    db.add(
+        PasswordResetToken(
+            user_id=user.id,
+            reset_token=token,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=30),
+        )
+    )
+    db.add(
+        OTP(
+            user_id=user.id,
+            otp_code=code,
+            otp_type=OTPType.PASSWORD_RESET,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+        )
+    )
+    db.commit()
+
+
+def use_token(client, user, token="other-token"):
+    return client.post(
+        f"{BASE}/forgot-password/reset",
+        json={
+            "email": user.email,
+            "reset_token": token,
+            "new_password": "Third-password-5",
+            "confirm_password": "Third-password-5",
+        },
+    )
+
+
+def verify_code(client, user, code="135790"):
+    return client.post(
+        f"{BASE}/forgot-password/verify-code", json={"email": user.email, "code": code}
+    )
+
+
+@pytest.mark.parametrize("path", ["change", "reset"])
+def test_earlier_recovery_codes_and_tokens_stop_working(client, db, path):
+    user, other = account(db), account(db)
+    recovery(db, user)
+    recovery(db, other, token="someone-elses", code="246801")
+
+    res = change_password(client, user) if path == "change" else reset_password(client, db, user)
+    assert res.status_code == 200, res.text
+
+    assert use_token(client, user).status_code == 400
+    assert verify_code(client, user).status_code == 400
+    assert verify_code(client, other, "246801").status_code == 200
+    assert use_token(client, other, "someone-elses").status_code == 200
+
+
+def test_a_code_retired_while_being_verified_gives_no_token(client, db):
+    user = account(db)
+    recovery(db, user)
+    user_id = user.id
+    results = []
+
+    with engine.connect() as change:
+        with change.begin():
+            change.execute(text("SELECT id FROM users WHERE id = :u FOR UPDATE"), {"u": user_id})
+            change.execute(
+                text("UPDATE otps SET is_used = true WHERE user_id = :u"), {"u": user_id}
+            )
+            thread = threading.Thread(target=lambda: results.append(verify_code(client, user)))
+            thread.start()
+            wait_for_a_lock_waiter()
+    thread.join(timeout=10)
+
+    assert results[0].status_code == 400
+    assert db.query(PasswordResetToken).filter_by(user_id=user_id).count() == 1
+
+
+def test_a_refused_code_releases_the_row_at_once(client, db):
+    user = account(db)
+    recovery(db, user)
+
+    assert verify_code(client, user, "000000").status_code == 400
+
+    with engine.begin() as other:
+        other.execute(text("SELECT id FROM users WHERE id = :u FOR UPDATE NOWAIT"), {"u": user.id})

@@ -191,10 +191,17 @@ def _retire_codes(db: Session, user_id: UUID, *otp_types: OTPType) -> None:
 
 
 def _end_sessions(db: Session, user: User) -> None:
-    """Every token issued so far stops working, and push stops until a device registers again."""
+    """
+    After a change of password or email, nothing issued before it still works: sessions, emailed
+    codes and reset tokens. Push stops until a device registers again.
+    """
     user.token_version += 1
     db.query(PushDevice).filter(PushDevice.user_id == user.id).update(
         {"is_active": False}, synchronize_session=False
+    )
+    _retire_codes(db, user.id, *OTPType)
+    db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).update(
+        {"is_used": True}, synchronize_session=False
     )
 
 
@@ -666,7 +673,19 @@ class AuthService:
         """
         # Counted before the lookup, so registered and unregistered addresses answer alike.
         _require_guess_budget(OTPType.PASSWORD_RESET, email.lower(), client)
-        user = db.query(User).filter(User.email == email.lower()).first()
+        try:
+            return AuthService._apply_reset_code(db, email.lower(), code)
+        except HTTPException:
+            db.rollback()  # release the row lock now, not at request teardown
+            raise
+
+    @staticmethod
+    def _apply_reset_code(db: Session, email: str, code: str) -> str:
+        # Locked before the code is read: a password or email change committing meanwhile has
+        # then retired it, and no reset token is made from it.
+        user = (
+            db.query(User).filter(User.email == email).with_for_update().populate_existing().first()
+        )
         otp = _live_code(db, user.id, OTPType.PASSWORD_RESET) if user else None
 
         if not otp or not _take_attempt(RESET_CODE_SCOPE, str(otp.id)) or otp.otp_code != code:
@@ -754,7 +773,6 @@ class AuthService:
         # Update password
         user.hashed_password = get_password_hash(new_password)
         _end_sessions(db, user)
-        _retire_codes(db, user.id, OTPType.EMAIL_CHANGE)
 
         db.commit()
         db.refresh(user)
@@ -810,7 +828,6 @@ class AuthService:
 
         user.hashed_password = get_password_hash(new_password)
         _end_sessions(db, user)
-        _retire_codes(db, user.id, OTPType.EMAIL_CHANGE)
         db.commit()
         db.refresh(user)
 
@@ -952,11 +969,6 @@ class AuthService:
         user.is_email_verified = True
         _end_sessions(db, user)
 
-        # Codes and recovery tokens issued to the old address die with it.
-        _retire_codes(db, user.id, *OTPType)
-        db.query(PasswordResetToken).filter(PasswordResetToken.user_id == user.id).update(
-            {"is_used": True}, synchronize_session=False
-        )
         try:
             db.commit()
         except IntegrityError:  # another account took the address a moment ago

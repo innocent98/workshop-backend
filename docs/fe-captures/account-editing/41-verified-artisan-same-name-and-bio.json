@@ -9,7 +9,7 @@
   },
   "status": 200,
   "response": {
-    "id": "7327a4cd-725c-4ee4-b081-f92b5f3ed034",
+    "id": "f1b6ebfb-5dbc-4045-9455-d47d34e6a956",
     "full_name": "Checked Artisan",
     "email": "checked@example.com",
     "phone_number": "+2348000000008",
@@ -31,6 +31,6 @@
     "total_jobs_completed": 0,
     "response_time_avg_minutes": null,
     "acceptance_rate": 0.0,
-    "created_at": "2026-12-14T18:32:19.876557Z"
+    "created_at": "2026-12-14T18:42:21.708631Z"
   }
 }
