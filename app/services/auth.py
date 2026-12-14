@@ -154,7 +154,7 @@ class AuthService:
                 return False
 
             db.commit()
-            log.info(f"OTP sent to {user.email}: {otp_code}")
+            log.info(f"Verification OTP sent to {user.email}")
             return True
         except HTTPException:
             db.rollback()
