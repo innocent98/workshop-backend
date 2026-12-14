@@ -1,0 +1,35 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/bookings",
+    "body": {
+      "artisan_id": "ee8fece9-2492-4d8e-b0c7-60ce16e1f2df",
+      "service_ids": [
+        1
+      ],
+      "job_date": "2026-12-15T17:40:40.172096+00:00",
+      "job_address": "Home",
+      "job_latitude": 6.5,
+      "job_longitude": 3.35,
+      "budget_min": 0,
+      "budget_max": 0
+    }
+  },
+  "status": 422,
+  "response": {
+    "detail": [
+      {
+        "type": "string_too_short",
+        "loc": [
+          "body",
+          "job_address"
+        ],
+        "msg": "String should have at least 5 characters",
+        "input": "Home",
+        "ctx": {
+          "min_length": 5
+        }
+      }
+    ]
+  }
+}

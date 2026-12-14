@@ -63,7 +63,7 @@ class ArtisanProfileBase(BaseModel):
     """Base schema for Artisan Profile"""
 
     location_address: Optional[str] = Field(None, max_length=500)
-    service_radius_km: Optional[float] = Field(10.0, ge=1, le=100)
+    service_radius_km: Optional[float] = Field(None, ge=1, le=100)
     hourly_rate_min: Optional[Decimal] = Field(None, ge=0)
     hourly_rate_max: Optional[Decimal] = Field(None, ge=0)
     years_of_experience: Optional[int] = Field(None, ge=0, le=50)
@@ -133,7 +133,7 @@ class ArtisanProfileResponse(BaseModel):
 
     # Artisan profile info
     location_address: Optional[str] = None
-    service_radius_km: float
+    service_radius_km: Optional[float] = None
     hourly_rate_min: Optional[Decimal] = None
     hourly_rate_max: Optional[Decimal] = None
     years_of_experience: Optional[int] = None
@@ -169,7 +169,7 @@ class ArtisanPublicProfileResponse(BaseModel):
 
     # Artisan profile info (limited)
     location_address: Optional[str] = None
-    service_radius_km: float
+    service_radius_km: Optional[float] = None
     hourly_rate_min: Optional[Decimal] = None
     hourly_rate_max: Optional[Decimal] = None
     years_of_experience: Optional[int] = None

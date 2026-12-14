@@ -1,0 +1,25 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/bookings",
+    "body": {
+      "artisan_id": "9ab2965e-4105-428a-bd3b-caa49f2c4412",
+      "service_ids": [
+        1
+      ],
+      "job_date": "2026-12-15T17:40:40.172096+00:00",
+      "job_address": "12 Placeholder Close, Ikeja, Lagos",
+      "job_latitude": 6.5,
+      "job_longitude": 3.35,
+      "budget_min": 0,
+      "budget_max": 0
+    }
+  },
+  "status": 409,
+  "response": {
+    "detail": {
+      "code": "artisan_unavailable",
+      "message": "This artisan isn't taking new bookings right now. Please choose another artisan."
+    }
+  }
+}

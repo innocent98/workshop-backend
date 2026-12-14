@@ -52,7 +52,7 @@ class ArtisanProfile(Base):
     # Location (PostGIS)
     location = Column(Geography(geometry_type="POINT", srid=4326), nullable=True)
     location_address = Column(String(500), nullable=True)  # Human-readable address
-    service_radius_km = Column(Float, default=10.0, nullable=False)  # How far they'll travel
+    service_radius_km = Column(Float, nullable=True)  # How far they'll travel; NULL = no limit
 
     # Pricing
     hourly_rate_min = Column(DECIMAL(10, 2), nullable=True)  # Minimum hourly rate in Naira
