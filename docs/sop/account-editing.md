@@ -32,6 +32,10 @@ Two ordering rules to keep: nothing is written before the code mail is sent (a r
 an `await` can stall the worker), and the user row is locked before its codes. A refusal made
 while holding that lock rolls back at once rather than at request teardown.
 
+Lock strength matters too. Sending a code takes `FOR KEY SHARE` on the user before touching old
+codes. The password, code-check and reset paths take `FOR NO KEY UPDATE`, so a new code row can
+still be inserted beside them; the email change takes `FOR UPDATE` because `email` is unique.
+
 Rejected: a separate pending-change table (the OTP table already has the lifecycle); revoking only
 the presented token (other devices would stay signed in).
 

@@ -703,8 +703,9 @@ working and every further try answers `invalid_code`.
 ```
 
 2. Update the cached user's email.
-3. A 401 for a request that was sent with the old token must not sign the new session out (the app
-   compares the request's token with the stored one).
+3. A 401 for a request that was sent with the old token must not sign the new session out. It can
+   arrive before the new token does, so the app waits for the change call to finish and then
+   compares the request's token with the stored one. The same applies to change password.
 4. Tell the user their other devices are signed out.
 5. If `google_sign_in_removed` is `true`, tell them Google sign-in with the old address is off and
    to use their password. "Continue with Google" using the **new** address links it again.

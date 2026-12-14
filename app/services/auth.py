@@ -205,6 +205,14 @@ def _end_sessions(db: Session, user: User) -> None:
     )
 
 
+def _hold_user(db: Session, user_id: UUID) -> None:
+    """
+    Take the user row before any of its codes, the order an email change uses. Call this before
+    replacing codes; the lock is the one the new row would take anyway.
+    """
+    db.query(User.id).filter(User.id == user_id).with_for_update(read=True, key_share=True).one()
+
+
 def _store_email_change_code(
     db: Session, user_id: UUID, new_email: str, code: str, credentials: tuple
 ) -> None:
@@ -635,6 +643,7 @@ class AuthService:
             log.warning(f"Password reset requested for non-existent email: {email}")
             return True
 
+        _hold_user(db, user.id)
         # Invalidate any existing unused OTPs
         db.query(OTP).filter(
             OTP.user_id == user.id, OTP.otp_type == OTPType.PASSWORD_RESET, OTP.is_used == False
@@ -683,8 +692,14 @@ class AuthService:
     def _apply_reset_code(db: Session, email: str, code: str) -> str:
         # Locked before the code is read: a password or email change committing meanwhile has
         # then retired it, and no reset token is made from it.
+        # No key column changes in this flow, so these locks are FOR NO KEY UPDATE: a code being
+        # sent at the same moment can still insert its row, where FOR UPDATE would deadlock.
         user = (
-            db.query(User).filter(User.email == email).with_for_update().populate_existing().first()
+            db.query(User)
+            .filter(User.email == email)
+            .with_for_update(key_share=True)
+            .populate_existing()
+            .first()
         )
         otp = _live_code(db, user.id, OTPType.PASSWORD_RESET) if user else None
 
@@ -733,7 +748,7 @@ class AuthService:
         user = (
             db.query(User)
             .filter(User.email == email.lower())
-            .with_for_update()
+            .with_for_update(key_share=True)
             .populate_existing()
             .first()
         )
@@ -803,7 +818,13 @@ class AuthService:
     ) -> str:
         signed_in_version = user.token_version
         # Locked and read again: a reset or an email change committing meanwhile is then seen.
-        user = db.query(User).filter(User.id == user.id).with_for_update().populate_existing().one()
+        user = (
+            db.query(User)
+            .filter(User.id == user.id)
+            .with_for_update(key_share=True)
+            .populate_existing()
+            .one()
+        )
         if user.token_version != signed_in_version:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, detail="Could not validate credentials"
@@ -866,6 +887,7 @@ class AuthService:
         if otp_type_enum == OTPType.PHONE_VERIFICATION and not sign_up_open:
             return True  # nothing to verify; answer as for an unknown address
 
+        _hold_user(db, user.id)
         # Invalidate any existing unused OTPs
         db.query(OTP).filter(
             OTP.user_id == user.id, OTP.otp_type == otp_type_enum, OTP.is_used == False

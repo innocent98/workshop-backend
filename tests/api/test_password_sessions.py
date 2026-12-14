@@ -209,3 +209,68 @@ def test_a_refused_code_releases_the_row_at_once(client, db):
 
     with engine.begin() as other:
         other.execute(text("SELECT id FROM users WHERE id = :u FOR UPDATE NOWAIT"), {"u": user.id})
+
+
+@pytest.mark.parametrize("path", ["change", "reset", "verify-code"])
+def test_requesting_a_code_cannot_deadlock_a_credential_change(client, db, path):
+    """
+    Sending a code holds the old code rows, then needs a key-share lock on the user for the new
+    row. Play that part by hand while the other request holds its lock on the user.
+    """
+    user = account(db)
+    recovery(db, user)
+    user_id, results = user.id, []
+    requests = {
+        "change": lambda: change_password(client, user),
+        "reset": lambda: reset_password(client, db, user),
+        "verify-code": lambda: verify_code(client, user),
+    }
+
+    with engine.connect() as sender:
+        with sender.begin():
+            sender.execute(text("SET LOCAL lock_timeout = '500ms'"))
+            sender.execute(
+                text("UPDATE otps SET is_used = true WHERE user_id = :u"), {"u": user_id}
+            )
+            thread = threading.Thread(target=lambda: results.append(requests[path]()))
+            thread.start()
+            wait_for_a_lock_waiter()
+            sender.execute(text("SELECT id FROM users WHERE id = :u FOR KEY SHARE"), {"u": user_id})
+    thread.join(timeout=10)
+
+    assert results[0].status_code == 200, results[0].text
+
+
+@pytest.mark.parametrize(
+    "route,extra",
+    [("forgot-password/send-code", {}), ("resend-otp", {"type": "password_reset"})],
+    ids=["send-code", "resend"],
+)
+def test_requesting_a_code_waits_before_touching_old_ones(client, db, monkeypatch, route, extra):
+    """An email change holds the user row and then retires every code, so codes come second."""
+
+    async def sent(email, code, purpose="verification"):
+        return True
+
+    monkeypatch.setattr("app.services.auth.send_otp_email", sent)
+    user = account(db)
+    recovery(db, user)
+    user_id, email, results = user.id, user.email, []
+
+    with engine.connect() as change:
+        with change.begin():
+            change.execute(text("SET LOCAL lock_timeout = '500ms'"))
+            change.execute(text("SELECT id FROM users WHERE id = :u FOR UPDATE"), {"u": user_id})
+            thread = threading.Thread(
+                target=lambda: results.append(
+                    client.post(f"{BASE}/{route}", json={"email": email, **extra})
+                )
+            )
+            thread.start()
+            wait_for_a_lock_waiter()
+            change.execute(
+                text("UPDATE otps SET is_used = true WHERE user_id = :u"), {"u": user_id}
+            )
+    thread.join(timeout=10)
+
+    assert results[0].status_code == 200, results[0].text
