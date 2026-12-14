@@ -117,7 +117,8 @@ The password can be set or changed until the email is verified. After that, re-s
 - Email is sent to the provided address (check your inbox)
 
 **Error Responses:**
-- **400** - `This registration step is no longer available. Please sign in to continue.` (the sign-up is finished, the account is unknown or inactive, or the step does not fit its current state) (also returned for an email mismatch)
+- **400** - `This registration step is no longer available. Please sign in to continue.` (the sign-up is finished, the account is unknown or inactive, the step does not fit its current state, or the email does not match)
+- **429** - `Too many codes requested. Please try again in about an hour.` (5 codes per hour; the last code stays valid)
 
 ---
 
@@ -148,7 +149,7 @@ The password can be set or changed until the email is verified. After that, re-s
 **Error Responses:**
 - **400** - `Invalid OTP code` or `OTP has expired`
 - **400** - `This registration step is no longer available. Please sign in to continue.` (the sign-up is finished, the account is unknown or inactive, or the step does not fit its current state)
-- **429** - rate limit (5 requests per 10 minutes per client)
+- **429** - `Too many incorrect attempts. Please try again in about an hour.` (10 guesses per hour, across all codes), or the per-client rate limit (5 requests per 10 minutes).
 
 A code takes 5 guesses. After that it answers `Invalid OTP code`; send a new one.
 
@@ -412,6 +413,9 @@ None (empty body)
 - OTP expires in 10 minutes
 - Email is sent with the reset code
 
+**Error Responses:**
+- **429** - `Too many codes requested. Please try again in about an hour.` (5 codes per hour; the last code stays valid)
+
 ---
 
 #### Step 2: Verify Reset Code
@@ -447,6 +451,7 @@ None (empty body)
 **Error Responses:**
 - **400** - `Invalid reset code` or `Reset code has expired` (an unknown email also gets `Invalid reset code`)
 - **429** - `Too many password reset attempts. Please wait before requesting another password reset code.` (in `message`; 10 requests per 10 minutes per client)
+- **429** - `Too many incorrect attempts. Please try again in about an hour.` (10 guesses per hour, across all codes)
 
 A code takes 5 guesses. After that it answers `Invalid reset code`; request a new one.
 

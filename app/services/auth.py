@@ -44,21 +44,52 @@ UNKNOWN_SERVICE = "One or more selected services are not recognised. Please refr
 PASSWORD_RETRY_SCOPE = "register_password"
 SIGN_UP_CODE_SCOPE = "register_otp"
 RESET_CODE_SCOPE = "reset_code"
+CODE_GUESS_SCOPE = "code_guesses"
+CODE_ISSUE_SCOPE = "code_issue"
+
+# Emailed codes are short, so guessing is capped twice: per code (5), and per address or account
+# across every code and client. Issuing a new code does not reset the second budget, and the
+# number of codes is capped too. Budgets are time-boxed: see docs/sop/registration-step-guards.md.
+CODE_WINDOW_SECONDS = 60 * 60
+CODE_GUESSES_PER_WINDOW = 10
+CODES_PER_WINDOW = 5
 
 
 def _step_unavailable() -> HTTPException:
     return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=STEP_UNAVAILABLE)
 
 
-def _take_attempt(scope: str, key: str) -> bool:
-    """Count one guess before checking it. False when used up; 503 if it cannot be counted."""
+def _take_attempt(
+    scope: str,
+    key: str,
+    limit: int = attempt_limit.DEFAULT_MAX,
+    window: int = attempt_limit.DEFAULT_WINDOW_SECONDS,
+) -> bool:
+    """Count one attempt before making it. False when used up; 503 if it cannot be counted."""
     try:
-        return attempt_limit.begin_attempt(scope, key, fail_closed=True)
+        return attempt_limit.begin_attempt(scope, key, limit, window, fail_closed=True)
     except attempt_limit.LimiterUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="This action is temporarily unavailable. Please try again in a few minutes.",
         )
+
+
+def _too_many(message: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message)
+
+
+def _require_guess_budget(otp_type: OTPType, owner: str) -> None:
+    key = f"{otp_type.value}:{owner}"
+    if not _take_attempt(CODE_GUESS_SCOPE, key, CODE_GUESSES_PER_WINDOW, CODE_WINDOW_SECONDS):
+        raise _too_many("Too many incorrect attempts. Please try again in about an hour.")
+
+
+def _require_code_budget(otp_type: OTPType, email: str) -> None:
+    """Checked before a code is issued, so a refusal leaves the current code usable."""
+    key = f"{otp_type.value}:{email}"
+    if not _take_attempt(CODE_ISSUE_SCOPE, key, CODES_PER_WINDOW, CODE_WINDOW_SECONDS):
+        raise _too_many("Too many codes requested. Please try again in about an hour.")
 
 
 def _live_code(db: Session, user_id: UUID, otp_type: OTPType) -> Optional[OTP]:
@@ -152,10 +183,7 @@ class AuthService:
             if not user.hashed_password:
                 raise _step_unavailable()
             if not _take_attempt(PASSWORD_RETRY_SCOPE, str(user.id)):
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Too many incorrect attempts. Please try again in a few minutes.",
-                )
+                raise _too_many("Too many incorrect attempts. Please try again in a few minutes.")
             if not verify_password(password, user.hashed_password):
                 raise _step_unavailable()
             attempt_limit.release_attempt(PASSWORD_RETRY_SCOPE, str(user.id))
@@ -184,6 +212,8 @@ class AuthService:
         if user.email.lower() != normalized_email:
             raise _step_unavailable()
         uuid_id = user.id
+        _require_code_budget(OTPType.PHONE_VERIFICATION, user.email.lower())
+        issue_key = f"{OTPType.PHONE_VERIFICATION.value}:{user.email.lower()}"
 
         try:
             # Invalidate any existing unused OTPs for this user
@@ -210,6 +240,7 @@ class AuthService:
             success = await send_otp_email(user.email, otp_code, purpose="verification")
             if not success:
                 db.rollback()
+                attempt_limit.release_attempt(CODE_ISSUE_SCOPE, issue_key)  # nothing went out
                 log.error(f"Failed to send verification OTP email to {user.email}")
                 return False
 
@@ -221,6 +252,7 @@ class AuthService:
             raise
         except Exception as e:
             db.rollback()
+            attempt_limit.release_attempt(CODE_ISSUE_SCOPE, issue_key)
             log.error(f"Unexpected error while sending verification OTP: {str(e)}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -237,9 +269,9 @@ class AuthService:
         Step 3b: Verify OTP code.
         """
         user = AuthService._registering_user(db, user_id)
+        _require_guess_budget(OTPType.PHONE_VERIFICATION, str(user.id))
         otp = _live_code(db, user.id, OTPType.PHONE_VERIFICATION)
 
-        # Guesses are counted against the code itself, so asking for a new one starts afresh.
         if (
             not otp
             or not _take_attempt(SIGN_UP_CODE_SCOPE, str(otp.id))
@@ -465,6 +497,8 @@ class AuthService:
         """
         Step 1 of password recovery: Send reset code.
         """
+        # Counted before the lookup, so registered and unregistered addresses answer alike.
+        _require_code_budget(OTPType.PASSWORD_RESET, email.lower())
         user = db.query(User).filter(User.email == email.lower()).first()
         if not user:
             # Don't reveal if email exists or not (security best practice)
@@ -506,15 +540,12 @@ class AuthService:
         Step 2 of password recovery: Verify reset code.
         Returns reset token if valid.
         """
+        # Counted before the lookup, so registered and unregistered addresses answer alike.
+        _require_guess_budget(OTPType.PASSWORD_RESET, email.lower())
         user = db.query(User).filter(User.email == email.lower()).first()
         otp = _live_code(db, user.id, OTPType.PASSWORD_RESET) if user else None
 
-        # Guesses are counted against the code itself, so asking for a new one starts afresh.
-        # An address without a code is counted too and every miss gets the same answer.
-        budget_key = str(otp.id) if otp else f"none:{email.lower()}"
-        allowed = _take_attempt(RESET_CODE_SCOPE, budget_key)
-
-        if not otp or not allowed or otp.otp_code != code:
+        if not otp or not _take_attempt(RESET_CODE_SCOPE, str(otp.id)) or otp.otp_code != code:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset code"
             )
@@ -637,12 +668,6 @@ class AuthService:
         """
         Resend OTP for verification or password reset.
         """
-        user = db.query(User).filter(User.email == email.lower()).first()
-        if not user:
-            # Don't reveal if email exists or not
-            log.warning(f"OTP resend requested for non-existent email: {email}")
-            return True
-
         # Map string type to enum
         if otp_type == "phone_verification":
             otp_type_enum = OTPType.PHONE_VERIFICATION
@@ -652,6 +677,14 @@ class AuthService:
             purpose = "password_reset"
         else:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OTP type")
+
+        # Counted before the lookup, so registered and unregistered addresses answer alike.
+        _require_code_budget(otp_type_enum, email.lower())
+        user = db.query(User).filter(User.email == email.lower()).first()
+        if not user:
+            # Don't reveal if email exists or not
+            log.warning(f"OTP resend requested for non-existent email: {email}")
+            return True
 
         sign_up_open = user.is_active and not user.registration_completed
         if otp_type_enum == OTPType.PHONE_VERIFICATION and not sign_up_open:
