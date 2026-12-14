@@ -108,17 +108,11 @@ def _release(booking: Booking, now: datetime) -> None:
     booking.completion_disputed_at = None
     booking.completion_dispute_reason = None
     booking.status = BookingStatus.COMPLETED
-    # A released refund request closes a job the artisan never marked complete.
-    booking.completed_at = booking.completed_at or now
-
-
-def _is_refund_request(booking: Booking) -> bool:
-    # completion_disputed_at is cleared on release, so dispute_type cannot be used here.
-    return booking.completion_marked_by_artisan_at is None
 
 
 def _notify_release(booking: Booking) -> None:
-    if _is_refund_request(booking):
+    # Not dispute_type: release clears completion_disputed_at, which that property reads.
+    if not booking.job_completed:
         title = "Refund request reviewed"
         artisan_body = (
             "Support reviewed the customer's refund request and released the payment to you. "
@@ -457,7 +451,7 @@ def _complete_refund(
     db.commit()
     db.refresh(record)
     db.refresh(booking)
-    if _is_refund_request(booking):
+    if not booking.job_completed:
         customer_body = "Your refund request was approved and your payment is being refunded."
         artisan_body = (
             "Support approved the customer's refund request and cancelled the booking. "

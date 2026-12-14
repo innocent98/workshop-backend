@@ -305,7 +305,7 @@ def test_admin_release_pays_the_artisan_without_touching_paystack(
     assert resp.status_code == 200, resp.text
     assert resp.json()["booking_status"] == "completed"
     row = fresh(db, booking.id)
-    assert row.completed_at is not None
+    assert row.completed_at is None
     assert row.completion_marked_by_artisan_at is None
     assert row.completion_disputed_at is None
     assert available_balance(db, artisan.id) == Decimal("7200.00")
@@ -359,6 +359,26 @@ def test_admin_refund_cancels_the_booking_and_a_failed_refund_reopens_it(
     start = client.patch(f"{BASE}/{booking.id}/start", headers=auth(artisan))
     assert start.status_code == 409
     assert queue(client, admin_h)[0]["dispute_type"] == "refund_request"
+
+
+def test_an_old_completed_job_without_the_artisan_stamp_stays_a_completion_dispute(
+    client, db, service, admin_h, notifications
+):
+    customer, _, booking = setup(db, service, status=BookingStatus.COMPLETED)
+    booking.completed_at = datetime.now(timezone.utc) - timedelta(days=60)
+    db.commit()
+
+    disputed = client.patch(
+        f"{BASE}/{booking.id}/dispute-completion",
+        headers=auth(customer),
+        json={"dispute_reason": "The sink still leaks badly"},
+    )
+
+    assert disputed.json()["dispute_type"] == "completion_dispute"
+    assert queue(client, admin_h)[0]["job_completed"] is True
+    notifications.clear()
+    resolve(client, admin_h, booking.id, "release_to_artisan")
+    assert all("refund request" not in p["body"] for p in notifications)
 
 
 # ---------------------------------------------------------------------- races
