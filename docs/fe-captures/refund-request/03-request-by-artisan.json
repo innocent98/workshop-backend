@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "PATCH",
+    "path": "/api/v1/bookings/1/request-refund",
+    "body": {
+      "reason": "The artisan has not turned up to do the job."
+    }
+  },
+  "status": 403,
+  "response": {
+    "detail": "Only customers can request a refund"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/bookings/2/progress-logs",
+    "body": {
+      "description": "Still working on it (multipart form)"
+    }
+  },
+  "status": 409,
+  "response": {
+    "detail": {
+      "code": "refund_under_review",
+      "message": "The customer asked for a refund and our team is reviewing it. This job cannot continue for now."
+    }
+  }
+}

@@ -275,6 +275,9 @@ def list_disputes(
             payment_status=b.payment.status.value if b.payment else None,
             disputed_at=b.completion_disputed_at,
             dispute_reason=b.completion_dispute_reason,
+            dispute_type=b.dispute_type,
+            job_completed=b.job_completed,
+            started_at=b.started_at,
             completion_notes=b.completion_notes,
         )
 

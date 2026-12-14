@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/admin/bookings/1/resolve-dispute",
+    "body": {
+      "resolution": "release_to_artisan",
+      "note": "Customer confirmed the visit."
+    }
+  },
+  "status": 200,
+  "response": {
+    "booking_id": 1,
+    "booking_status": "completed",
+    "resolution": "release_to_artisan",
+    "note": "Customer confirmed the visit.",
+    "resolved_by": "46356ccc-9d52-4b05-aec3-faf283466f52",
+    "resolved_at": "2026-12-14T18:04:39.940823Z",
+    "payment_status": "success",
+    "refund_reference": null,
+    "refund_status": null,
+    "already_resolved": false
+  }
+}
