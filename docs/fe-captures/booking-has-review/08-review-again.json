@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/reviews",
+    "body": {
+      "booking_id": 1,
+      "rating": 4.5,
+      "review_text": "Neat work and on time.",
+      "is_anonymous": false
+    }
+  },
+  "status": 400,
+  "response": {
+    "detail": "Review already exists for this booking"
+  }
+}

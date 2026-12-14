@@ -5,11 +5,12 @@ Booking endpoints for managing service bookings.
 import json
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from geoalchemy2.elements import WKTElement
 from sqlalchemy import func, text
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.api.deps import get_current_user
 from app.core.config import settings
@@ -119,7 +120,7 @@ def _ensure_no_open_refund_request(booking: Booking) -> None:
         )
 
 
-def _booking_to_response(booking: Booking, db: Session) -> dict:
+def _booking_to_response(booking: Booking, db: Session, viewer_id: Optional[UUID] = None) -> dict:
     """Convert Booking model to response dict with lat/lng extraction"""
     # Extract latitude and longitude from PostGIS POINT
     job_latitude = None
@@ -241,6 +242,7 @@ def _booking_to_response(booking: Booking, db: Session) -> dict:
         "rejection_reason": booking.rejection_reason,
         "created_at": booking.created_at,
         "updated_at": booking.updated_at,
+        "has_review": viewer_id == booking.customer_id and booking.review is not None,
     }
 
 
@@ -405,6 +407,7 @@ async def list_bookings(
                 joinedload(Booking.artisan),
                 joinedload(Booking.service),
                 joinedload(Booking.progress_logs),
+                selectinload(Booking.review),
             )
             .filter(Booking.customer_id == current_user.id)
         )
@@ -442,7 +445,7 @@ async def list_bookings(
     )
 
     return {
-        "bookings": [_booking_to_response(b, db) for b in bookings],
+        "bookings": [_booking_to_response(b, db, current_user.id) for b in bookings],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -512,7 +515,7 @@ async def get_booking(
             detail="You don't have permission to view this booking",
         )
 
-    return _booking_to_response(booking, db)
+    return _booking_to_response(booking, db, current_user.id)
 
 
 @router.patch("/{booking_id}/negotiate", response_model=BookingResponse)
@@ -1164,7 +1167,7 @@ def confirm_booking_completion(
     )
     if first_confirmation:
         request_review(db, booking.id, booking.customer_id)
-    return _booking_to_response(booking, db)
+    return _booking_to_response(booking, db, current_user.id)
 
 
 @router.patch("/{booking_id}/dispute-completion", response_model=BookingResponse)
